@@ -135,8 +135,8 @@ function icon(name) {
    own emojis: every emoji in the page is swapped for its picture in emoji/ (Noto Emoji, the same
    on every phone, also offline). Written as emoji characters everywhere in the code, they are
    replaced as soon as they appear in the page. An emoji without a picture file stays as it is. */
-const EMOJI_FILES = new Set(['1f319', '1f332', '1f333', '1f337', '1f338', '1f33b', '1f33c', '1f344', '1f345', '1f34c', '1f34d', '1f34e', '1f35e', '1f366', '1f369', '1f383', '1f3a9', '1f3c6', '1f3e0', '1f3e1', '1f3f0', '1f404', '1f40d', '1f410', '1f418', '1f41d', '1f41f', '1f42c', '1f43b', '1f440', '1f442', '1f443', '1f444', '1f446', '1f467', '1f469_200d_1f467', '1f48d', '1f4cb', '1f4d6', '1f4de', '1f4f1', '1f501', '1f50a', '1f524', '1f525', '1f5bc', '1f5fa', '1f681', '1f695', '1f697', '1f95a', '1f95d', '1f993', '1f9b7', '1f9d8', '1f9e5', '1f9e9', '1f9f8', '23f3', '2600', '2601', '26bd', '26f0', '26fa', '2708', '270d', '274c', '2764', '2b06', '2b50']);
-const EMOJI_RE = /[\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]\u{FE0F}?(?:‍[\u{2600}-\u{27BF}\u{1F000}-\u{1FAFF}]\u{FE0F}?)*/gu;
+const EMOJI_FILES = new Set(['31_20e3', '1f986', '1f457', '1f680', '1f916', '2602', '1f6aa', '1f984', '1f319', '1f332', '1f333', '1f337', '1f338', '1f33b', '1f33c', '1f344', '1f345', '1f34c', '1f34d', '1f34e', '1f35e', '1f366', '1f369', '1f383', '1f3a9', '1f3c6', '1f3e0', '1f3e1', '1f3f0', '1f404', '1f40d', '1f410', '1f418', '1f41d', '1f41f', '1f42c', '1f43b', '1f440', '1f442', '1f443', '1f444', '1f446', '1f466', '1f467', '1f469', '1f469_200d_1f467', '1f48d', '1f4cb', '1f4d6', '1f4de', '1f4f1', '1f501', '1f50a', '1f524', '1f525', '1f5bc', '1f5fa', '1f681', '1f695', '1f697', '1f95a', '1f95d', '1f993', '1f9b7', '1f9d8', '1f9e5', '1f9e9', '1f9f8', '23f3', '2600', '2601', '26bd', '26f0', '26fa', '2708', '270d', '274c', '2764', '2b06', '2b50']);
+const EMOJI_RE = /[0-9#*]\u{FE0F}?\u{20E3}|[\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]\u{FE0F}?(?:‍[\u{2600}-\u{27BF}\u{1F000}-\u{1FAFF}]\u{FE0F}?)*/gu;
 const emojiCode = e => [...e].filter(c => c !== '️').map(c => c.codePointAt(0).toString(16)).join('_');
 const emojiSrc = e => (EMOJI_FILES.has(emojiCode(e)) ? `emoji/${emojiCode(e)}.svg` : '');
 function emojifyText(node) {
@@ -566,6 +566,7 @@ const VOICE = {
   practice: { key: 'V_practice', text: 'Exersează.' },  // said when Exersează starts
   intro: { key: 'V_intro', text: 'Acum învățăm litera' }, // said (not written) before the letter, at the start of every level
   words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, "sunt", then the words
+  reading: { key: 'V_reading', text: 'Acum citim silabe și cuvinte noi cu litera' }, // then the letter's sound, at the start of the reading step
   sunt: { key: 'V_sunt', text: 'sunt' }, // after "Cuvinte care încep cu litera" and the letter: "…, sunt"
 };
 const playVoice = (name, delay) => playKey(VOICE[name].key, VOICE[name].text, false, delay);
@@ -723,7 +724,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 154;
+const APP_VERSION = 162;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -1349,7 +1350,7 @@ function jumpToStep(k) {
 // In test mode with ◀ ▶ beside the dots, to jump to the previous / next exercise.
 // Each kind of exercise always has the same icon, so the learner knows what comes before it starts.
 const STEP_ICONS = {
-  learn: '👀',                       // a new letter: look
+  learn: '📖',                       // a new letter and its words: learn (a book, like the other learning step)
   trace: '✍️',                       // write with the finger
   find: '👂',                        // listen and find the letter
   initial: '👄',                     // a picture and its word: which letter does it start with
@@ -1460,7 +1461,7 @@ function startStepSound() {
     speakInstruction(instruction(name));
     if (intro) setTimeout(() => { if (lesson && stepName() === name) playPairDemo(); }, 700);
   }
-  if (name === 'read') readAllAloud();
+  if (name === 'read') readAllAloud(true);
   if (name === 'readquiz') playQuestion(lesson.rq);
 }
 
@@ -2689,13 +2690,26 @@ const wordPicture = word => (typeof WORD_PICTURES === 'object' ? WORD_PICTURES[w
 
 // The words for this level's matching game: its new words that have a picture,
 // filled up with picture words from earlier levels. No new picture word = no game.
+// Pictures that look alike (SIMILAR_PICTURES in letters.js, e.g. Maria and Ana) are never paired
+// in the same round: the first n words of the list, skipping any whose picture looks like one taken.
+const pictureGroup = w => (typeof SIMILAR_PICTURES === 'object' ? SIMILAR_PICTURES.findIndex(g => g.includes(w)) : -1);
+function takeApart(list, n) {
+  const taken = [];
+  for (const w of list) {
+    if (taken.length >= n) break;
+    const g = pictureGroup(w);
+    if (g >= 0 && taken.some(t => pictureGroup(t) === g)) continue;
+    taken.push(w);
+  }
+  return taken;
+}
 function matchWords(i) {
   const fresh = LEVEL_DATA[i].words.filter(wordPicture);
   if (LEVEL_DATA[i].stars === 3) {
-    // ⭐⭐⭐: any picture words learned so far
+    // ⭐⭐⭐: any picture words learned so far (the level's own new ones first)
     const all = [];
     for (let k = 0; k <= i; k++) for (const w of LEVEL_DATA[k].words) if (wordPicture(w) && !all.includes(w)) all.push(w);
-    return shuffle(all).slice(0, 3);
+    return takeApart([...shuffle(fresh), ...shuffle(all.filter(w => !fresh.includes(w)))], 3);
   }
   if (!fresh.length) return [];
   const count = pairCount(i);
@@ -2703,7 +2717,7 @@ function matchWords(i) {
   for (let k = i - 1; k >= 0; k--) {
     for (const w of LEVEL_DATA[k].words) if (wordPicture(w) && !fresh.includes(w) && !earlier.includes(w)) earlier.push(w);
   }
-  return [...shuffle(fresh), ...earlier].slice(0, count);
+  return takeApart([...shuffle(fresh), ...earlier], count);
 }
 
 function makeMatch(i) {
@@ -2830,7 +2844,9 @@ function presentOne(text) {
 }
 
 // Presents every syllable, then every word, in order.
-async function readAllAloud() {
+// withIntro (when the step starts): first "Acum citim silabe și cuvinte noi cu litera" and the
+// letter's sound; the 🔊 button plays only the syllables and words again.
+async function readAllAloud(withIntro = false) {
   stopSound();
   clearPresentation();
   const token = playToken;
@@ -2838,6 +2854,12 @@ async function readAllAloud() {
   const level = LEVEL_DATA[lesson.level];
   holdSound(token);
   await pause(300);
+  const still = () => token === playToken && lesson === here && stepName() === 'read';
+  if (withIntro) {
+    if (still()) await playAndWait(VOICE.reading.key, VOICE.reading.text, token);
+    for (const l of level.letters) if (still()) await playAndWait(letterKey(l), l.say, token);
+    if (still()) await pause(600);
+  }
   for (const text of [...level.syllables, ...level.words]) {
     if (token !== playToken || lesson !== here || stepName() !== 'read') break;
     await presentItem(text, token);

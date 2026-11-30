@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- "aur" (gold): three shining gold bars, two at the bottom and one on top. Drawn for Bibcit. -->
+  <defs>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC928"/>
+      <stop offset="1" stop-color="#E09A00"/>
+    </linearGradient>
+    <g id="bar">
+      <!-- top face -->
+      <polygon points="-30,-30 30,-30 22,-44 -22,-44" fill="#FFE27A" stroke="#A86F00" stroke-width="2.5" stroke-linejoin="round"/>
+      <!-- front face -->
+      <polygon points="-42,0 42,0 30,-30 -30,-30" fill="url(#front)" stroke="#A86F00" stroke-width="2.5" stroke-linejoin="round"/>
+      <!-- shine -->
+      <line x1="-22" y1="-22" x2="6" y2="-22" stroke="#FFF3C0" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <path id="spark" d="M0 -11 L3 -3 L11 0 L3 3 L0 11 L-3 3 L-11 0 L-3 -3 Z" fill="#FFF7D1" stroke="#F2B705" stroke-width="1.5" stroke-linejoin="round"/>
+  </defs>
+  <use href="#bar" x="56" y="176"/>
+  <use href="#bar" x="144" y="176"/>
+  <use href="#bar" x="100" y="132"/>
+  <use href="#spark" x="40" y="70"/>
+  <use href="#spark" x="160" y="58" transform="translate(160 58) scale(1.3) translate(-160 -58)"/>
+  <use href="#spark" x="150" y="112" transform="translate(150 112) scale(.8) translate(-150 -112)"/>
+</svg>

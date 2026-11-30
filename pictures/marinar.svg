@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- "marinar" (sailor): a sailor in a white cap and striped shirt stands in his ship on the sea and
+       waves; a big anchor is on the side of the ship, a sail and a flag on the mast. Drawn for Bibcit. -->
+  <!-- mast, sail and flag -->
+  <rect x="146" y="30" width="5" height="102" fill="#7A4A26"/>
+  <path d="M151 34 L151 116 L190 116 Z" fill="#FFFFFF" stroke="#9AA6B8" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M146 30 L124 37 L146 44 Z" fill="#E53935"/>
+  <!-- the sailor: striped shirt with a blue collar -->
+  <clipPath id="shirt"><path d="M58 134 L58 112 C58 100 68 94 84 94 C100 94 110 100 110 112 L110 134 Z"/></clipPath>
+  <g clip-path="url(#shirt)">
+    <rect x="50" y="90" width="70" height="50" fill="#FFFFFF"/>
+    <rect x="50" y="108" width="70" height="6" fill="#1E4FB5"/>
+    <rect x="50" y="120" width="70" height="6" fill="#1E4FB5"/>
+  </g>
+  <path d="M58 134 L58 112 C58 100 68 94 84 94 C100 94 110 100 110 112 L110 134" fill="none" stroke="#14336F" stroke-width="3"/>
+  <path d="M70 96 L84 110 L98 96 Z" fill="#14336F"/>
+  <!-- waving arm (striped sleeve with an outline) and the hand -->
+  <path d="M105 106 L124 74" stroke="#14336F" stroke-width="14" stroke-linecap="round"/>
+  <path d="M105 106 L124 74" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+  <path d="M110 98 L116 88" stroke="#1E4FB5" stroke-width="6"/>
+  <circle cx="126" cy="69" r="7.5" fill="#F7CDA6" stroke="#D9A57E" stroke-width="1.5"/>
+  <rect x="78" y="88" width="12" height="10" fill="#E8B48A"/>
+  <!-- head -->
+  <circle cx="84" cy="74" r="19" fill="#F7CDA6"/>
+  <circle cx="77" cy="74" r="2.6" fill="#2B2B2B"/>
+  <circle cx="91" cy="74" r="2.6" fill="#2B2B2B"/>
+  <path d="M77 82 C81 86 87 86 91 82" fill="none" stroke="#8A3B2E" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- white sailor cap -->
+  <path d="M70 60 C70 46 98 46 98 60 Z" fill="#FFFFFF" stroke="#9AA6B8" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M64 61 C64 56 104 56 104 61 L101 67 C92 64 76 64 67 67 Z" fill="#FFFFFF" stroke="#9AA6B8" stroke-width="2" stroke-linejoin="round"/>
+  <!-- the ship -->
+  <path d="M14 128 L186 128 L166 172 L34 172 Z" fill="#C8432F" stroke="#7E2618" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="14" y="126" width="172" height="9" rx="2" fill="#7E2618"/>
+  <!-- the anchor on the ship's side -->
+  <g fill="none" stroke="#FFD54F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="100" cy="140" r="5"/>
+    <line x1="100" y1="145" x2="100" y2="164"/>
+    <line x1="91" y1="150" x2="109" y2="150"/>
+    <path d="M84 154 C86 164 94 165 100 164 C106 165 114 164 116 154"/>
+  </g>
+  <!-- the sea -->
+  <g transform="translate(0 10)">
+  <path d="M0 168 C12 160 24 160 36 168 C48 176 60 176 72 168 C84 160 96 160 108 168 C120 176 132 176 144 168 C156 160 168 160 180 168 C188 173 194 174 200 172 L200 200 L0 200 Z" fill="#3E8EDE"/>
+  <path d="M8 184 C18 179 28 179 38 184 M70 188 C80 183 90 183 100 188 M134 184 C144 179 154 179 164 184" fill="none" stroke="#A9D4FA" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

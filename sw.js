@@ -2,7 +2,7 @@
 // App files are fetched from the network first (so your published changes show up)
 // and taken from the cache when the phone is offline.
 
-const CACHE = 'bibcit-v154';
+const CACHE = 'bibcit-v162';
 const APP_FILES = [
   './',
   'index.html',
@@ -51,6 +51,16 @@ const APP_FILES = [
   'emoji/1f444.svg',
   'emoji/1f446.svg',
   'emoji/1f467.svg',
+  'emoji/1f469.svg',
+  'emoji/31_20e3.svg',
+  'emoji/1f986.svg',
+  'emoji/1f457.svg',
+  'emoji/1f680.svg',
+  'emoji/1f916.svg',
+  'emoji/2602.svg',
+  'emoji/1f6aa.svg',
+  'emoji/1f984.svg',
+  'emoji/1f466.svg',
   'emoji/1f469_200d_1f467.svg',
   'emoji/1f48d.svg',
   'emoji/1f4cb.svg',

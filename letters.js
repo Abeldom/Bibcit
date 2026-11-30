@@ -69,7 +69,7 @@ const LETTERS = [
 // Leave syllables / words empty ([]) when there are none.
 
 const LEVELS = [
-  // letter order: a, m, i, n, d, e
+  // letter order: a, m, i, n, d, e, r, u
   { letters: 'a', stars: 1, find: 6, syllables: [],                words: [] },  // one letter alone: nothing to combine yet
 
   { letters: 'm', stars: 1, find: 6, quiz: 2, syllables: ['ma'],   words: ['mama'] },
@@ -90,6 +90,14 @@ const LEVELS = [
   { letters: 'e', stars: 1, syllables: ['me', 'ne'],               words: [] },
   { letters: 'e', stars: 2, syllables: [],                         words: ['ea', 'mea'] },  // ea = she (with a picture)
   { letters: 'e', stars: 3, syllables: [],                         words: ['mine', 'Ema'] },
+
+  { letters: 'r', stars: 1, syllables: ['ri', 're'],               words: [] },
+  { letters: 'r', stars: 2, syllables: [],                         words: ['rar', 'are'] },
+  { letters: 'r', stars: 3, syllables: [],                         words: ['Maria', 'marinar'] },
+
+  { letters: 'u', stars: 1, syllables: ['nu'],                     words: ['unu'] },
+  { letters: 'u', stars: 2, syllables: [],                         words: ['aur', 'nume'] },
+  { letters: 'u', stars: 3, syllables: [],                         words: ['numai', 'Manu'] },
 ];
 
 // Letters that look alike (small letters). In "find the letter by sound", when one of them is
@@ -99,11 +107,22 @@ const SIMILAR_LETTERS = [
   ['a', 'd'],
 ];
 
+// Words whose pictures look alike (e.g. women and girls). In "picture and word" pairing, at most
+// one word of each group is used at a time, so the pictures can't be mixed up.
+const SIMILAR_PICTURES = [
+  ['Maria', 'Ema', 'Ana', 'ea', 'mama', 'Nadia'],   // women and girls
+  ['Manu', 'mine'],                                 // a boy, a man
+];
+
 // Words that are split into syllables wrongly by the app's simple rule can be split
 // here by hand, with "-" between the syllables (the app shows them as Na + di + a).
 const SYLLABLE_SPLIT = {
   Nadia: 'Na-di-a',
   ani: 'ani',      // one syllable: shown letter by letter, a + n + i
+  Maria: 'Ma-ri-a',
+  aur: 'a-ur',
+  nume: 'nu-me',
+  numai: 'nu-mai',
 };
 
 // ---------------------------------------------------------------------
@@ -123,7 +142,7 @@ const WORD_PICTURES = {
   nu:   '❌',                 // no
   nas:  '👃',                 // nose
   Ana:  '👧',                 // a girl's name
-  una:  '1️⃣',                 // one
+  unu:  '1️⃣',                 // one (the number)
   sun:  '📞',                 // I call (on the phone)
   an:   'pictures/an.jpg',    // a year: a calendar of the whole year (picture added by the user)
   ani:  'pictures/ani.jpg',   // years: a woman with a birthday cake full of candles (picture added by the
@@ -133,6 +152,11 @@ const WORD_PICTURES = {
   inimă: '❤️',               // the heart (as in Alfabetul)
   ea:   'pictures/ea.jpg',    // she: a woman's face (picture added by the user)
   mine: 'pictures/mine.png',  // me: a person pointing at himself (picture added by the user)
+  Maria: '👩',               // a woman's name
+  marinar: 'pictures/marinar.svg', // sailor: a smiling sailor in a white cap and striped shirt (drawn for Bibcit)
+  aur:  'pictures/aur.svg',   // gold: three shining gold bars (drawn for Bibcit; not coins, which "mii" has)
+  // "nume" has no picture on purpose.
+  Manu: '👦',                 // a boy's name
 };
 
 // ---------------------------------------------------------------------
@@ -148,4 +172,6 @@ const INITIAL_WORDS = {
   nor: 'pictures/nor.svg',   // a big cloud in a blue sky (drawn for Bibcit; ☁️ alone was too plain)
   delfin: '🐬', dovleac: 'pictures/dovleac.svg',   // a plain pumpkin (drawn for Bibcit; 🎃 has a carved face)
   elicopter: '🚁',
+  rață: '🦆', rochie: '👗', rachetă: '🚀', robot: '🤖',
+  umbrelă: '☂️', ușă: '🚪', ureche: '👂', unicorn: '🦄',
 };
