@@ -724,7 +724,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 163;
+const APP_VERSION = 166;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -1429,27 +1429,26 @@ function nextStep(turn = 'next') {
 // a short one from ⭐⭐ on and in Exersează (e.g. "Formează perechi.").
 const withIntro = () => !lesson.practice && LEVEL_DATA[lesson.level].stars === 1;
 const instruction = name => (withIntro() ? name : { trace: 'traceShort', find: 'findShort', initial: 'initialShort', pair: 'pairShort', match: 'pairShort' }[name]);
-// From ⭐⭐ on, a moment of quiet after entering a task, before anything is said.
-const START_QUIET = 600; // ms
+// A moment of quiet after entering a task, before anything is said, so the learner is ready:
+// a short one in ⭐ levels and Exersează, a longer one from ⭐⭐ on.
+const START_QUIET = 600;       // ms, from ⭐⭐ on
+const START_QUIET_SHORT = 200; // ms, ⭐ levels and Exersează
 const withQuiet = () => !lesson.practice && LEVEL_DATA[lesson.level].stars >= 2;
+const startQuiet = () => (withQuiet() ? START_QUIET : START_QUIET_SHORT);
 
 function playStepStart() {
-  // from ⭐⭐ on: a moment of quiet after entering the task, then its sound
-  if (withQuiet()) {
-    if (stepName() === 'trace') return; // tracing waits and speaks by itself (sayTraceLetter)
-    stopSound();
-    const token = playToken, here = lesson, step = lesson.step;
-    setTimeout(() => { if (token === playToken && lesson === here && lesson.step === step) startStepSound(); }, START_QUIET);
-    return;
-  }
-  startStepSound();
+  // a moment of quiet after entering the task, then its sound
+  if (stepName() === 'trace') return; // tracing waits and speaks by itself (sayTraceLetter)
+  stopSound();
+  const token = playToken, here = lesson, step = lesson.step;
+  setTimeout(() => { if (token === playToken && lesson === here && lesson.step === step) startStepSound(); }, startQuiet());
 }
 
 function startStepSound() {
   const name = stepName();
   // the sound starts by itself (in "find the letter" the waves wait for the letter's sound, not the instruction)
   // (spoken instructions start their own waves: see speakInstruction)
-  if (['readquiz', 'read'].includes(name)) rippleSound();
+  if (name === 'readquiz') rippleSound();
   const letters = LEVEL_DATA[lesson.level].letters;
   if (name === 'learn') learnAloud(letters[lesson.pos]);
   // spoken instructions start by themselves: in ⭐ the full one (pairing: with the finger demo),
@@ -1571,6 +1570,10 @@ const STROKES = {
   e: { w: 40, strokes: [join(line(0, 70, 40, 70), arc(20, 70, 20, 30, 0, -320))] },
   D: { w: 56, strokes: [join(line(0, 0, 0, 100), line(0, 100, 20, 100), arc(20, 50, 36, 50, 90, -90), line(20, 0, 0, 0))] },  // one stroke: down, then round the belly
   d: { w: 40, strokes: [arc(20, 70, 20, 30, 330, -20), line(40, 0, 40, 100)] },
+  // R: 1 the stem down, 2 from the top round the belly back to the stem, 3 the leg
+  R: { w: 54, strokes: [line(0, 0, 0, 100), join(line(0, 0, 22, 0), arc(22, 26, 26, 26, 270, 450), line(22, 52, 0, 52)), line(20, 52, 54, 100)] },
+  // r: 1 the stem down, 2 from the stem up and over to the right
+  r: { w: 32, strokes: [line(0, 40, 0, 100), arc(18, 68, 18, 26, 180, 320)] },
 };
 
 const TRACE_COVER = 0.7;    // at least this share of the middle of the grey line must be covered
@@ -1697,10 +1700,8 @@ function renderTrace() {
 async function sayTraceLetter(l) {
   stopSound();
   const token = playToken;
-  if (withQuiet()) {                // from ⭐⭐ on: a moment of quiet first
-    await pause(START_QUIET);
-    if (token !== playToken) return;
-  }
+  await pause(startQuiet());         // a moment of quiet first (longer from ⭐⭐ on)
+  if (token !== playToken) return;
   // Exersează: its name is said first, so the learner hears what this part is called
   if (lesson.practice && !lesson.nameSaid) {
     lesson.nameSaid = true;
@@ -1737,8 +1738,18 @@ function drawGuide(ctx, layout) {
   ctx.font = `700 ${Math.round(r * 1.2)}px Andika, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  // a stroke that starts where an earlier one did (R: the stem and the belly both start at the top)
+  // gets its number a little way along its own line, so the two numbers don't cover each other
+  const placed = [];
   layout.strokes.forEach((stroke, k) => {
-    const [x, y] = stroke[0];
+    let [x, y] = stroke[0];
+    const tooClose = (px, py) => placed.some(([qx, qy]) => Math.hypot(px - qx, py - qy) < r * 2.2);
+    for (let i = 1; i < stroke.length && tooClose(x, y); i++) {
+      const [ax, ay] = stroke[i - 1], [bx, by] = stroke[i];
+      const len = Math.hypot(bx - ax, by - ay);
+      for (let t = 0; t <= len && tooClose(x, y); t += 2) { x = ax + ((bx - ax) * t) / len; y = ay + ((by - ay) * t) / len; }
+    }
+    placed.push([x, y]);
     ctx.fillStyle = cssVar('--good');
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -2794,7 +2805,6 @@ function renderRead() {
   $app.innerHTML = `
     ${levelTopBar()}
     <div class="page">
-      <button class="listen-btn small" data-action="readAll" aria-label="${T.listen}">${icon('volume')}</button>
       <div class="read-list">${tiles(level.syllables)}${tiles(level.words, true)}</div>
       <div class="nav-row">
         <button class="nav-btn primary" data-action="nextStep" aria-label="${T.next}">${icon('right')}</button>
@@ -2845,7 +2855,7 @@ function presentOne(text) {
 
 // Presents every syllable, then every word, in order.
 // withIntro (when the step starts): first "Acum citim silabe și cuvinte noi cu litera" and the
-// letter's sound; the 🔊 button plays only the syllables and words again.
+// letter's sound, then the syllables and words (each one also plays when it is tapped).
 async function readAllAloud(withIntro = false) {
   stopSound();
   clearPresentation();
