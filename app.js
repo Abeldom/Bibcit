@@ -78,6 +78,7 @@ const T = {
   openOverview: 'Prezentarea nivelurilor',
   overviewHelp: (n, total) => `${n} niveluri, ${total} sarcini în total. Litera nivelului este roșie. Procentul arată cât trebuie să fie corect din prima încercare.`,
   ovLearn: 'Prezentarea literei',
+  ovWords: 'Cuvinte cu litera nouă (pe pagina literei)',
   ovTrace: 'Scrie litera',
   ovFind: 'Găsește litera după sunet',
   ovAllNew: l => `toate cu ${l} · 2, 2, 3, 3, 4, 4 variante`,
@@ -563,6 +564,8 @@ const VOICE = {
   initialShort: { key: 'V_initial3', text: 'Cu ce literă începe?' },
   pairShort: { key: 'V_pair3', text: 'Formează perechi.' },
   practice: { key: 'V_practice', text: 'Exersează.' },  // said when Exersează starts
+  intro: { key: 'V_intro', text: 'Acum învățăm litera' }, // said (not written) before the letter, at the start of every level
+  words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, then the words
 };
 const playVoice = (name, delay) => playKey(VOICE[name].key, VOICE[name].text, false, delay);
 
@@ -719,7 +722,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 145;
+const APP_VERSION = 150;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -1202,10 +1205,10 @@ function renderLevelsMap() {
    learn → trace → find → initial → pair → read (syllables & words) → readquiz → result */
 let lesson = null;
 
-// The steps of level i. Only the ⭐ level has the introduction page.
+// The steps of level i. Every level starts with the letter's page (with its words).
 function levelSteps(i) {
   const lv = LEVEL_DATA[i];
-  const steps = lv.stars === 1 ? ['learn', 'trace', 'find'] : ['trace', 'find'];
+  const steps = ['learn', 'trace', 'find'];
   if (hasInitial(i)) steps.push('initial'); // which letter does the word start with
   steps.push('pair');
   if (lv.items.length) steps.push('read');
@@ -1234,6 +1237,7 @@ function startLesson(i) {
     ...splitSyllables(LEVEL_DATA[i].items).map(textKey),
     ...Object.values(VOICE).map(v => v.key),
     ...(hasInitial(i) ? lettersUpTo(i).flatMap(wordsStartingWith).map(textKey) : []),
+    ...LEVEL_DATA[i].letters.flatMap(learnWords).map(textKey),
   ]);
   // tracing: each letter of the level, first big, then small
   const traceList = LEVEL_DATA[i].letters.flatMap(l => [{ l, small: false }, { l, small: true }]);
@@ -1445,7 +1449,7 @@ function startStepSound() {
   // (spoken instructions start their own waves: see speakInstruction)
   if (['readquiz', 'read'].includes(name)) rippleSound();
   const letters = LEVEL_DATA[lesson.level].letters;
-  if (name === 'learn') playLetter(letters[lesson.pos]);
+  if (name === 'learn') learnAloud(letters[lesson.pos]);
   // spoken instructions start by themselves: in ⭐ the full one (pairing: with the finger demo),
   // from ⭐⭐ on a short one without the demo (the 🔊 button still plays the full instruction and demo)
   const intro = withIntro();
@@ -1463,23 +1467,69 @@ function startStepSound() {
 function renderLearn() {
   const letters = LEVEL_DATA[lesson.level].letters;
   const l = letters[lesson.pos];
+  const words = learnWords(l);
   $app.innerHTML = `
     ${levelTopBar()}
-    <div class="page">
-      <button class="card-btn big-letter${l.word ? '' : ' huge'}" data-action="playShown" aria-label="${T.listen}">
+    <div class="page${words.length ? ' learn-page' : ''}">
+      <button class="card-btn big-letter${words.length ? ' with-words' : ' huge'}" data-action="playShown" aria-label="${T.listen}">
         ${glyphs(l)}<span class="corner">${icon('volume')}</span>
       </button>
-      ${l.word ? `
-        <button class="card-btn word-card" data-action="playLearnWord" aria-label="${T.listen}">
-          <span class="pic">${l.pic}</span>
-          <span class="word">${wordHTML(l)}</span>
-          <span class="corner">${icon('volume')}</span>
-        </button>` : ''}
+      ${words.length ? `
+        <div class="learn-words">${words.map(w => `
+          <button class="card-btn learn-word" data-action="wordItem" data-value="${w}" aria-label="${w}">${pictureHTML(WORD_BANK[w])}<span class="w">${markLevelLetter(w, true)}</span></button>`).join('')}
+        </div>` : ''}
       <div class="nav-row">
         ${lesson.pos > 0 ? `<button class="nav-btn" data-action="learnPrev" aria-label="${T.previous}">${icon('left')}</button>` : ''}
         <button class="nav-btn primary" data-action="learnNext" aria-label="${T.next}">${icon('right')}</button>
       </div>
     </div>`;
+}
+
+/* On the letter's page, under the letter: at most 4 words that start with it (the sentence
+   "Cuvinte care încep cu litera …" is only said, not written), with their pictures (the letter's own example word first). When the page
+   opens in a ⭐ level: the letter, then the sentence, the letter again and the words one by one,
+   each lighting up (in ⭐⭐ and ⭐⭐⭐ only the letter). Tapping a word says it again; tapping the letter says the letter. */
+const LEARN_WORDS = 4;
+function learnWords(l) {
+  const all = wordsStartingWith(l);
+  return (all.includes(l.word) ? [l.word, ...all.filter(w => w !== l.word)] : all).slice(0, LEARN_WORDS);
+}
+async function sayWord(word, token) {
+  const btn = [...$app.querySelectorAll('.learn-word')].find(b => b.dataset.value === word);
+  if (btn) btn.classList.add('playing');
+  await playAndWait(textKey(word), word, token);
+  if (btn && token === playToken) btn.classList.remove('playing');
+}
+const clearWordLights = () => $app.querySelectorAll('.learn-word.playing').forEach(b => b.classList.remove('playing'));
+async function learnAloud(l) {
+  stopSound();
+  clearWordLights();
+  const token = playToken;
+  const here = lesson, pos = lesson.pos;
+  const still = () => token === playToken && lesson === here && stepName() === 'learn' && lesson.pos === pos;
+  holdSound(token);
+  await playAndWait(VOICE.intro.key, VOICE.intro.text, token);       // "Acum învățăm litera"
+  if (still()) await playAndWait(letterKey(l), l.say, token);       // "n"
+  // ⭐⭐ and ⭐⭐⭐: the letter and its words are shown again, but only the letter is said
+  const words = LEVEL_DATA[lesson.level].stars === 1 ? learnWords(l) : [];
+  if (words.length && still()) {
+    await pause(700);
+    if (still()) await playAndWait(VOICE.words.key, VOICE.words.text, token); // "Cuvinte care încep cu litera"
+    if (still()) await playAndWait(letterKey(l), l.say, token);       // "n"
+    for (const w of words) {
+      if (!still()) break;
+      await pause(500);
+      if (still()) await sayWord(w, token);
+    }
+  }
+  releaseSound(token);
+}
+function sayOneWord(word) {
+  stopSound();
+  clearWordLights();
+  const token = playToken;
+  holdSound(token);
+  sayWord(word, token).finally(() => releaseSound(token));
 }
 
 /* Step 2: trace the letter with a finger
@@ -3452,6 +3502,7 @@ function renderOverview() {
     };
     let total = 0;
     if (steps.includes('learn')) rows.push(`<tr><td>${T.ovLearn}</td><td class="num">–</td></tr>`);
+    if (steps.includes('learn')) rows.push(`<tr><td>${T.ovWords}<small>${lv.letters.flatMap(learnWords).join(', ')}</small></td><td class="num">–</td></tr>`);
     total += add(T.ovTrace, lv.letters.length * 2, lv.letters.map(l => `${l.upper}, ${l.lower}`).join(' · '));
     const fresh = findFresh(i);
     const findNote = fresh === findLength(i) ? T.ovAllNew(own.join(' ')) : T.ovSomeNew(fresh, own.join(' '));
@@ -3767,6 +3818,7 @@ const actions = {
   pairDemo: () => playPairDemo(),
   matchVoice: () => { speakInstruction('match'); const t = playToken; setTimeout(() => { if (t === playToken && lesson && stepName() === 'match') playPairDemo(); }, 700); },
   readItem: value => presentOne(value), // s… u… su
+  wordItem: value => sayOneWord(value),
   readAll: () => readAllAloud(),
   nextStep: () => nextStep(),
   retry() {

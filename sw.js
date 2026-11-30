@@ -2,7 +2,7 @@
 // App files are fetched from the network first (so your published changes show up)
 // and taken from the cache when the phone is offline.
 
-const CACHE = 'bibcit-v145';
+const CACHE = 'bibcit-v150';
 const APP_FILES = [
   './',
   'index.html',
