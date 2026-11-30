@@ -565,7 +565,8 @@ const VOICE = {
   pairShort: { key: 'V_pair3', text: 'Formează perechi.' },
   practice: { key: 'V_practice', text: 'Exersează.' },  // said when Exersează starts
   intro: { key: 'V_intro', text: 'Acum învățăm litera' }, // said (not written) before the letter, at the start of every level
-  words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, then the words
+  words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, "sunt", then the words
+  sunt: { key: 'V_sunt', text: 'sunt' }, // after "Cuvinte care încep cu litera" and the letter: "…, sunt"
 };
 const playVoice = (name, delay) => playKey(VOICE[name].key, VOICE[name].text, false, delay);
 
@@ -722,7 +723,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 150;
+const APP_VERSION = 154;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -1516,6 +1517,7 @@ async function learnAloud(l) {
     await pause(700);
     if (still()) await playAndWait(VOICE.words.key, VOICE.words.text, token); // "Cuvinte care încep cu litera"
     if (still()) await playAndWait(letterKey(l), l.say, token);       // "n"
+    if (still()) await playAndWait(VOICE.sunt.key, VOICE.sunt.text, token); // "sunt"
     for (const w of words) {
       if (!still()) break;
       await pause(500);
@@ -3189,7 +3191,19 @@ function renderResult() {
 const RESULT_BUTTONS_AFTER = 3000; // ms after the picture starts
 const THUMB_BUTTONS_SOONER = 1000;  // with the thumbs up the buttons come this much sooner
 const STAR_BUTTONS_LATER = 1000;    // passed: the buttons come this much later (the stars fly down first)
+// Passed: the stars' place is lifted so their middle is a quarter of the screen from the top
+// (3/4 up the phone), whatever the phone's size. Done before the stars fly in (they measure it).
+const STARS_AT = 0.25;
+function placeStars() {
+  const slot = $app.querySelector('.star-slot');
+  if (!slot) return;
+  slot.style.top = '0px';
+  const middle = layoutTop(slot) - window.scrollY + slot.offsetHeight / 2;
+  slot.style.top = Math.round(window.innerHeight * STARS_AT - middle) + 'px';
+}
+window.addEventListener('resize', placeStars);
 function showResultInOrder() {
+  placeStars();
   const start = () => { if (lesson.passed) celebrate(); else repeatThumb(); };
   const face = $app.querySelector('.results > .party, .results > .thumb, .results > .plant');
   const row = $app.querySelector('.btn-row.later');
