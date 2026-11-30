@@ -724,7 +724,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 162;
+const APP_VERSION = 163;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
