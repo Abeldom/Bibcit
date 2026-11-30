@@ -64,6 +64,10 @@ const T = {
   practice: 'Exersează',
   comingSoon: 'Litere noi în curând',
   newRibbon: 'NOU',
+  levelView: 'Aspectul nivelurilor',
+  viewMap: 'Hartă',
+  viewList: 'Listă',
+  viewOffline: 'Se poate schimba doar când telefonul are internet.',
   theme: 'Aspect',
   themeLight: 'Luminos',
   themeDark: 'Întunecat',
@@ -125,6 +129,55 @@ function icon(name) {
   return `<svg class="icon${FILLED.has(name) ? ' filled' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 }
 
+/* ---------- Emoji pictures ----------
+   Phones draw emojis differently (and old phones lack some), so the app never shows the phone's
+   own emojis: every emoji in the page is swapped for its picture in emoji/ (Noto Emoji, the same
+   on every phone, also offline). Written as emoji characters everywhere in the code, they are
+   replaced as soon as they appear in the page. An emoji without a picture file stays as it is. */
+const EMOJI_FILES = new Set(['1f319', '1f332', '1f333', '1f337', '1f338', '1f33b', '1f33c', '1f344', '1f345', '1f34c', '1f34d', '1f34e', '1f35e', '1f366', '1f369', '1f383', '1f3a9', '1f3c6', '1f3e0', '1f3e1', '1f3f0', '1f404', '1f40d', '1f410', '1f418', '1f41d', '1f41f', '1f42c', '1f43b', '1f440', '1f442', '1f443', '1f444', '1f446', '1f467', '1f469_200d_1f467', '1f48d', '1f4cb', '1f4d6', '1f4de', '1f4f1', '1f501', '1f50a', '1f524', '1f525', '1f5bc', '1f5fa', '1f681', '1f695', '1f697', '1f95a', '1f95d', '1f993', '1f9b7', '1f9d8', '1f9e5', '1f9e9', '1f9f8', '23f3', '2600', '2601', '26bd', '26f0', '26fa', '2708', '270d', '274c', '2764', '2b06', '2b50']);
+const EMOJI_RE = /[\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1FAFF}]\u{FE0F}?(?:‍[\u{2600}-\u{27BF}\u{1F000}-\u{1FAFF}]\u{FE0F}?)*/gu;
+const emojiCode = e => [...e].filter(c => c !== '️').map(c => c.codePointAt(0).toString(16)).join('_');
+const emojiSrc = e => (EMOJI_FILES.has(emojiCode(e)) ? `emoji/${emojiCode(e)}.svg` : '');
+function emojifyText(node) {
+  const text = node.nodeValue;
+  EMOJI_RE.lastIndex = 0;
+  if (!text || !EMOJI_RE.test(text)) return;
+  const parent = node.parentNode;
+  if (!parent || /^(SCRIPT|STYLE|TEXTAREA|TITLE)$/.test(parent.nodeName)) return;
+  const frag = document.createDocumentFragment();
+  let last = 0, swapped = false;
+  text.replace(EMOJI_RE, (e, at) => {
+    const src = emojiSrc(e);
+    if (!src) return e;
+    if (at > last) frag.appendChild(document.createTextNode(text.slice(last, at)));
+    const img = document.createElement('img');
+    img.className = 'emo';
+    img.src = src;
+    img.alt = e;
+    img.draggable = false;
+    frag.appendChild(img);
+    last = at + e.length;
+    swapped = true;
+    return e;
+  });
+  if (!swapped) return;
+  if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  parent.replaceChild(frag, node);
+}
+function emojify(root) {
+  if (root.nodeType === 3) return emojifyText(root);
+  if (root.nodeType !== 1) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found = [];
+  while (walker.nextNode()) found.push(walker.currentNode);
+  found.forEach(emojifyText);
+}
+new MutationObserver(changes => changes.forEach(c => {
+  if (c.type === 'characterData') emojifyText(c.target);
+  else c.addedNodes.forEach(emojify);
+})).observe(document.body, { childList: true, subtree: true, characterData: true });
+emojify(document.body);
+
 /* ---------- Saved settings and progress (localStorage) ---------- */
 const store = {
   get(key, fallback) {
@@ -138,7 +191,9 @@ const store = {
   },
 };
 
-const settings = Object.assign({ unlockAll: false, testMode: false, theme: 'auto', music: true }, store.get('bibcit.settings', {}));
+// bgMusic: the background music, on unless switched off in Setări (browsers start it at the first tap)
+const settings = Object.assign({ unlockAll: false, testMode: false, theme: 'auto', bgMusic: true, levelView: 'map' }, store.get('bibcit.settings', {}));
+delete settings.music;
 
 // Light / dark mode: 'light', 'dark', or 'auto' (follow the phone).
 function applyTheme() {
@@ -324,8 +379,8 @@ async function loadAudioIndex() {
       setTimeout(() => [...new Set([...Object.values(WORD_PICTURES), ...Object.values(WORD_BANK)])].filter(p => /\.(svg|png|jpe?g|webp)$/i.test(p)).forEach(p => fetch(p).catch(() => {})), 3500);
     }
   } catch { /* no recordings yet */ }
-  // the background music too (5.5 MB): the service worker keeps one copy, fetched only once
-  setTimeout(() => fetch('music/background.m4a').catch(() => {}), 4000);
+  // the background music too (5.5 MB), when it is switched on: the service worker keeps one copy, fetched only once
+  if (settings.bgMusic) setTimeout(saveMusicCopy, 4000);
 }
 const audioUrl = key => `audio/${key}.wav`;
 
@@ -662,7 +717,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 123;
+const APP_VERSION = 143;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -786,17 +841,12 @@ function layoutTop(el) {
   return y;
 }
 
-// On a phone: full screen (the phone's own buttons and top bar hidden) only during a task, in a
-// level or in Exersează; on the other pages they stay. Not on the laptop (mouse). Browsers allow
-// it only right after a tap, which is how tasks are opened.
-const onPhone = () => window.matchMedia && matchMedia('(pointer: coarse)').matches;
-function fullScreenInTasks(path) {
-  const el = document.documentElement;
-  if (!onPhone() || !el.requestFullscreen) return;
-  const inTask = /^\/level\/\d+$|^\/exercitiu$/.test(path);
+// The phone's own buttons (at the bottom) and top bar always stay visible: the app never goes full
+// screen (full screen also made the browser show a "swipe to exit" message). A full screen left over
+// from an older version is ended.
+function fullScreenInTasks() {
   try {
-    if (inTask && !document.fullscreenElement) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-    else if (!inTask && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   } catch (e) {}
 }
 
@@ -825,7 +875,11 @@ function render(entering = false) {
    tasks of a level and Exersează (with their result screens), where the sounds must be heard, and on
    the recording page. It can be switched off in Setări. It starts as the app opens where the phone
    allows that, otherwise with the first tap.
-   It goes through Web Audio, so its volume can be set on iPhones too. */
+   It goes through Web Audio, so its volume can be set on iPhones too.
+   Brave (and other strict browsers) only let it start inside a tap, so once started it keeps running:
+   in the tasks it is only turned down to silence, never paused, so it never has to start again by
+   itself. It is paused only when switched off or when the app is in the background; then the next
+   tap starts it again. */
 const MUSIC_VOLUME = 0.22;
 const MUSIC_FADE = 0.25; // s (how quickly it fades in or out)
 const music = new Audio('music/background.m4a');
@@ -833,16 +887,16 @@ music.loop = true;
 music.preload = 'none';
 let musicGain = null;
 let musicStopTimer = 0;
-const musicWanted = () => settings.music && document.visibilityState === 'visible'
-  && !/^\/(level\/\d+|exercitiu|inregistrare)$/.test(currentPath());
+const musicOn = () => settings.bgMusic && document.visibilityState === 'visible'; // running (maybe silent)
+const saveMusicCopy = () => fetch('music/background.m4a').catch(() => {}); // (kept for offline by the service worker)
+const musicWanted = () => musicOn() && !/^\/(level\/\d+|exercitiu|inregistrare)$/.test(currentPath()); // heard
 function updateMusic() {
   if (!musicGain) return; // the phone has not allowed sound yet
   const ctx = getCtx();
-  const want = musicWanted();
   clearTimeout(musicStopTimer);
   musicGain.gain.cancelScheduledValues(ctx.currentTime);
-  musicGain.gain.setTargetAtTime(want ? MUSIC_VOLUME : 0, ctx.currentTime, MUSIC_FADE);
-  if (want) { if (music.paused) music.play().catch(() => {}); }
+  musicGain.gain.setTargetAtTime(musicWanted() ? MUSIC_VOLUME : 0, ctx.currentTime, MUSIC_FADE);
+  if (musicOn()) { if (music.paused) music.play().catch(() => {}); } // (may be refused outside a tap: then the next tap)
   else musicStopTimer = setTimeout(() => music.pause(), MUSIC_FADE * 5000);
 }
 function setUpMusic() {
@@ -869,14 +923,13 @@ function tryMusicAtOpening() {
 setTimeout(tryMusicAtOpening, 0);
 // The first tap allows sound. On a touch screen the browser counts the finger lifting (not touching
 // down) as that permission, so these events are used; the music is started right inside the tap.
+// Every tap checks: if the music should run but is paused, it is started right inside the tap.
 function unlockMusic() {
+  if (musicGain && !music.paused && audioCtx && audioCtx.state === 'running') return; // all fine
   const ctx = getCtx(); // (wakes the sound up)
   if (!ctx || !setUpMusic()) return;
-  if (musicWanted() && music.paused) music.play().catch(() => {});
+  if (musicOn() && music.paused) music.play().catch(() => {});
   setTimeout(updateMusic, 100); // (after the tap has opened its page)
-  if (ctx.state === 'running' && !music.paused) {
-    ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => document.removeEventListener(t, unlockMusic, true));
-  }
 }
 ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, unlockMusic, true));
 document.addEventListener('visibilitychange', updateMusic);
@@ -1011,24 +1064,42 @@ function showLetter(i) {
   playLetter(LETTERS[i]);
 }
 
-/* ---------- Part 2: levels ----------
-   One row per letter: the letter's box shows one star per sublevel (most letters 3,
-   Ii 1, Ss 2) – golden for the sublevels passed, shadowy for the rest. Tapping the box shows its sublevels ⭐ / ⭐⭐ / ⭐⭐⭐
-   to its right (grey stars until passed, then golden); tapping again hides them. */
-let openGroup = -1; // the letter whose sublevels are shown (-1: none)
+/* ---------- Part 2: levels – the adventure map ----------
+   A winding path from the top down: every level is one stop on the way (Aa ⭐, Mm ⭐, Mm ⭐⭐, …).
+   Finished stops are green with golden stars, the stop to play now is blue and bigger, the ones
+   further on are locked. The path is coloured as far as the learner got. Trees, flowers and houses grow beside the path; the castle at the end says that
+   more letters are coming. Tapping a stop opens that level (a locked one shakes). */
+const MAP_STEP = 124;  // px from one stop to the next (down the page)
+const MAP_TOP = 86;    // the first stop's distance from the top of the map
+const MAP_SCENERY = ['🌳', '🌼', '🌲', '🏡', '🌻', '⛰️', '🌷', '🌳', '🍄', '🌲', '🌸', '⛺'];
+// across the screen (% of its width): a gentle snake, left – middle – right – middle – …
+const mapX = k => 50 + 27 * Math.sin(k * Math.PI / 3 + Math.PI / 6);
+const mapY = k => MAP_TOP + k * MAP_STEP;
 
-// Opening Niveluri: the page scrolls by itself to the letter being learned now (when it is
-// further down), so it is seen without scrolling. It stays a little below the top bar.
+// Opening Niveluri: the page scrolls by itself to the stop to play now (when it is further
+// down), so it is seen without scrolling. It stays a little below the top bar.
 function scrollToCurrentLevel() {
-  const box = $app.querySelector('.letter-box.current');
-  if (!box) return;
-  const top = layoutTop(box); // (the page may be sliding in: its layout position, not the moving one)
-  if (top + box.offsetHeight <= window.innerHeight * 0.85) return; // already in view
-  window.scrollTo(0, Math.max(0, top - window.innerHeight * 0.3));
+  const stop = $app.querySelector('.map-stop.current, .letter-box.current');
+  if (!stop) return;
+  const top = layoutTop(stop); // (the page may be sliding in: its layout position, not the moving one)
+  if (top + stop.offsetHeight <= window.innerHeight * 0.8) return; // already in view
+  window.scrollTo(0, Math.max(0, top - window.innerHeight * 0.4));
   pageScroll = window.scrollY;
 }
 
+/* Two ways to show the levels, chosen in Setări (only with internet; remembered):
+   the adventure map, or the list – one letter box per row, its sublevels shown beside it. */
 function renderLevels() {
+  if (settings.levelView === 'list') renderLevelsList();
+  else renderLevelsMap();
+}
+const levelsTopBar = () => topBar({ left: backButton('/'), title: T.levels });
+
+/* The list: one row per letter – the letter's box shows one star per sublevel (most letters 3,
+   Ii 1, Ss 2), golden for the sublevels passed. Tapping the box shows its sublevels ⭐ / ⭐⭐ / ⭐⭐⭐
+   to its right (grey stars until passed, then golden); tapping again hides them. */
+let openGroup = -1; // the letter whose sublevels are shown (-1: none)
+function renderLevelsList() {
   const next = nextLevel();
   const row = (g, k) => {
     const earned = g.levels.filter(isDone).length;
@@ -1060,13 +1131,68 @@ function renderLevels() {
   };
 
   $app.innerHTML = `
-    ${topBar({ left: backButton('/'), title: T.levels })}
+    ${levelsTopBar()}
     <div class="letter-grid">${letterGroups().map(row).join('')}
       <!-- after the last letter: more letters are coming -->
       <div class="letter-row"><div class="letter-box soon" role="note">
         <span class="soon-icon" aria-hidden="true">⏳</span>
         <span class="soon-text">${T.comingSoon}</span>
       </div></div>
+    </div>`;
+}
+
+function renderLevelsMap() {
+  const next = nextLevel();
+  const all = LEVEL_DATA.map((_, i) => i);
+  const n = all.length;
+  // how far the learner got: the stops finished, up to the one to play now
+  const reached = k => isDone(k) || k === next;
+
+  // the path: one curve from stop to stop; the walked part is drawn again on top, in colour
+  const seg = k => {
+    const x0 = mapX(k), y0 = mapY(k), x1 = mapX(k + 1), y1 = mapY(k + 1), m = MAP_STEP / 2;
+    return `M${x0} ${y0} C${x0} ${y0 + m} ${x1} ${y1 - m} ${x1} ${y1}`;
+  };
+  const ends = n; // one more "stop" after the last level: the castle
+  const road = Array.from({ length: ends }, (_, k) => seg(k)).join(' ');
+  const walked = Array.from({ length: ends - 1 }, (_, k) => k).filter(k => reached(k) && reached(k + 1)).map(seg).join(' ');
+  const height = mapY(ends) + 110;
+
+  const stops = all.map(i => {
+    const done = isDone(i);
+    const open = isOpen(i);
+    const st = i === next ? ' current' : done ? ' done' : !open ? ' locked' : ' open';
+    const starRow = Array.from({ length: LEVEL_DATA[i].stars }, () => `<i class="${done ? 'gold' : ''}">⭐</i>`).join('');
+    const x = mapX(i), y = mapY(i);
+    // the scenery: on the empty side of the stop (left of a stop on the right, and so on)
+    const sx = x > 50 ? x - 36 : x + 36;
+    const deco = MAP_SCENERY[i % MAP_SCENERY.length];
+    return `
+      <span class="map-deco" aria-hidden="true" style="left:${sx}%;top:${y + (i % 2 ? 18 : -14)}px">${deco}</span>
+      <button class="map-stop${st}" data-action="openLevel" data-value="${i}" aria-label="${levelName(i)}"
+        style="left:${x}%;top:${y}px">
+        <span class="stop-disc">
+          <span class="glyphs">${levelText(i)}</span>
+          ${!open ? `<span class="badge">${icon('lock')}</span>` : ''}
+        </span>
+        <span class="stop-stars">${starRow}</span>
+      </button>`;
+  }).join('');
+
+  $app.innerHTML = `
+    ${levelsTopBar()}
+    <div class="adventure" style="height:${height}px">
+      <svg class="map-road" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true">
+        <path class="road-base" d="${road}"/>
+        <path class="road-dash" d="${road}"/>
+        ${walked ? `<path class="road-walked" d="${walked}"/>` : ''}
+      </svg>
+      ${stops}
+      <!-- the end of the path: more letters are coming -->
+      <div class="map-end" role="note" style="left:${mapX(ends)}%;top:${mapY(ends)}px">
+        <span class="castle" aria-hidden="true">🏰</span>
+        <span class="soon-text">${T.comingSoon}</span>
+      </div>
     </div>`;
 }
 
@@ -1643,6 +1769,13 @@ function traceResult(kind) {
 // Where the tip of the 👆 finger is inside the emoji drawn at this size (each phone draws the
 // emoji a little differently): its topmost point, so the fingertip sits right on the line.
 const fingerTips = {};
+const fingerImg = new Image();
+fingerImg.src = 'emoji/1f446.svg';
+// the 👆 picture drawn on a canvas (the phone's own emoji until the picture has loaded)
+function drawFinger(g, x, y, size) {
+  if (fingerImg.complete && fingerImg.naturalWidth) g.drawImage(fingerImg, x, y, size, size);
+  else g.fillText('👆', x, y);
+}
 function fingerTip(size) {
   if (fingerTips[size]) return fingerTips[size];
   let tip = { x: size * 0.4, y: size * 0.08 };
@@ -1653,7 +1786,7 @@ function fingerTip(size) {
     g.font = `${size}px sans-serif`;
     g.textAlign = 'left';
     g.textBaseline = 'top';
-    g.fillText('👆', 0, 0);
+    drawFinger(g, 0, 0, size);
     const { data, width: w } = g.getImageData(0, 0, c.width, c.height);
     found: for (let y = 0; y < c.height; y++) {
       // the middle of the topmost row of the finger
@@ -1724,7 +1857,7 @@ function playDemo() {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const tip = fingerTip(size);
-    ctx.fillText('👆', finger[0] - tip.x, finger[1] - tip.y);
+    drawFinger(ctx, finger[0] - tip.x, finger[1] - tip.y, size);
 
     if (travelled >= goal) {
       strokeIndex++;
@@ -2177,7 +2310,41 @@ function refitTrace() {
   if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3) playDemo();
 }
 let refitTimer = 0;
-const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); }, 150); };
+const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); fitPairScreen(); }, 150); };
+
+/* The pairing games must fit on the screen without scrolling (the phone's own bars stay visible,
+   so some phones have little height). When they do not fit, first the space above the sound
+   circle shrinks, then the space under it, then the circle, and last the cards – each only as much
+   as needed (and not below a size that is still easy to tap). */
+function fitPairScreen() {
+  const box = $app.querySelector('.pair');
+  const listen = $app.querySelector('.listen-btn.pair-listen');
+  if (!box || !listen) return;
+  const cards = [...box.querySelectorAll('.pair-btn')];
+  if (!cards.length) return;
+  // start from the full sizes
+  listen.style.marginTop = listen.style.marginBottom = '';
+  listen.style.removeProperty('--ls');
+  cards.forEach(c => (c.style.height = ''));
+  box.classList.remove('low');
+  const pad = parseFloat(getComputedStyle($app).paddingBottom) || 0;
+  const over = () => Math.ceil(Math.max(...cards.map(c => c.getBoundingClientRect().bottom)) + pad - window.innerHeight);
+  let need = over();
+  if (need <= 0) return;
+  const cs = getComputedStyle(listen);
+  const take = (have, least) => { const t = Math.max(0, Math.min(need, have - least)); need -= t; return have - t; };
+  listen.style.marginTop = take(parseFloat(cs.marginTop), 16) + 'px';
+  listen.style.marginBottom = take(parseFloat(cs.marginBottom), 14) + 'px';
+  listen.style.setProperty('--ls', take(listen.offsetWidth, 110) + 'px');
+  if (need > 0) {
+    const rows = new Set(cards.map(c => Math.round(c.offsetTop))).size;
+    const h = cards[0].offsetHeight;
+    const smaller = Math.max(72, h - Math.ceil(need / rows));
+    cards.forEach(c => (c.style.height = smaller + 'px'));
+    box.classList.add('low'); // (smaller pictures in the lower cards)
+    box.style.setProperty('--ch', smaller + 'px');
+  }
+}
 window.addEventListener('resize', refitSoon);
 document.addEventListener('fullscreenchange', refitSoon);
 
@@ -2363,6 +2530,7 @@ function renderPair() {
       ${p.cards.map(c => cell(c.l, c.side)).join('')}
       ${pairDemoLayer}
     </div>`;
+  fitPairScreen();
 
 }
 
@@ -2464,6 +2632,7 @@ function renderMatch() {
       <div class="pair-col">${m.right.map(w => cell(w, 'W')).join('')}</div>
       ${pairDemoLayer}
     </div>`;
+  fitPairScreen();
 
 }
 
@@ -3169,6 +3338,8 @@ function allSoundRows() {
 }
 const allSoundKeys = () => new Set(allSoundRows().map(r => r.key));
 
+// Setări: the levels' view can be changed only with internet: redraw when the phone goes on- or offline
+['online', 'offline'].forEach(t => window.addEventListener(t, () => { if (currentPath() === '/settings') renderSettings(); }));
 function renderSettings() {
   recMissing = null;
   if (hasSpeech && !roVoice) findVoice();
@@ -3184,6 +3355,12 @@ function renderSettings() {
         <p>${T.levelsHelp(doneCount(), LEVEL_DATA.length)}</p>
         <div class="switch-row"><span>${T.unlockAll}</span><button class="switch${settings.unlockAll ? ' on' : ''}" data-action="toggleUnlock" role="switch" aria-checked="${settings.unlockAll}" aria-label="${T.unlockAll}"></button></div>
         <div class="switch-row"><span>${T.testMode}</span><button class="switch${settings.testMode ? ' on' : ''}" data-action="toggleTest" role="switch" aria-checked="${settings.testMode}" aria-label="${T.testMode}"></button></div>
+        <h3>${T.levelView}</h3>
+        <div class="theme-row">
+          ${[['map', '🗺️', T.viewMap], ['list', '📋', T.viewList]].map(([v, ico, label]) =>
+            `<button class="theme-btn${settings.levelView === v ? ' on' : ''}" data-action="setLevelView" data-value="${v}"${navigator.onLine ? '' : ' disabled'}><span class="ico">${ico}</span><span>${label}</span></button>`).join('')}
+        </div>
+        ${navigator.onLine ? '' : `<p class="note">${T.viewOffline}</p>`}
         <button class="text-btn" data-action="go" data-value="/prezentare">${icon('steps')}${T.openOverview}</button>
         <button class="text-btn danger" data-action="resetProgress">${icon('refresh')}${T.resetProgress}</button>
       </section>
@@ -3196,7 +3373,7 @@ function renderSettings() {
       </section>
       <section>
         <h2>${T.music}</h2>
-        <div class="switch-row"><span>${T.musicSwitch}</span><button class="switch${settings.music ? ' on' : ''}" data-action="toggleMusic" role="switch" aria-checked="${settings.music}" aria-label="${T.musicSwitch}"></button></div>
+        <div class="switch-row"><span>${T.musicSwitch}</span><button class="switch${settings.bgMusic ? ' on' : ''}" data-action="toggleMusic" role="switch" aria-checked="${settings.bgMusic}" aria-label="${T.musicSwitch}"></button></div>
       </section>
       <section>
         <h2>${T.recordings}</h2>
@@ -3493,6 +3670,12 @@ const actions = {
     openGroup = openGroup === +value ? -1 : +value;
     renderLevels();
   },
+  setLevelView(value) {
+    if (!navigator.onLine) return toast(T.viewOffline); // offline: it cannot be changed
+    settings.levelView = value === 'list' ? 'list' : 'map';
+    saveSettings();
+    renderSettings();
+  },
   openLevel(value, button) {
     const i = +value;
     if (!isOpen(i)) {
@@ -3565,10 +3748,11 @@ const actions = {
 
   // settings
   toggleMusic() {
-    settings.music = !settings.music;
+    settings.bgMusic = !settings.bgMusic;
     saveSettings();
     renderSettings();
-    updateMusic();
+    updateMusic(); // (inside the tap: the music may start)
+    if (settings.bgMusic) setTimeout(saveMusicCopy, 4000);
   },
   toggleTest() {
     settings.testMode = !settings.testMode;
