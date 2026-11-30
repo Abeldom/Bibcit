@@ -192,8 +192,10 @@ const store = {
 };
 
 // bgMusic: the background music, on unless switched off in Setări (browsers start it at the first tap)
-const settings = Object.assign({ unlockAll: false, testMode: false, theme: 'auto', bgMusic: true, levelView: 'map' }, store.get('bibcit.settings', {}));
+const settings = Object.assign({ unlockAll: false, testMode: false, theme: 'auto', bgMusic: true, levelsView: 'list' }, store.get('bibcit.settings', {}));
 delete settings.music;
+// levelsView: the levels as a list (the default) or as the map; the older setting (which saved the map) is no longer read
+delete settings.levelView;
 
 // Light / dark mode: 'light', 'dark', or 'auto' (follow the phone).
 function applyTheme() {
@@ -717,7 +719,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 143;
+const APP_VERSION = 145;
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -1090,8 +1092,8 @@ function scrollToCurrentLevel() {
 /* Two ways to show the levels, chosen in Setări (only with internet; remembered):
    the adventure map, or the list – one letter box per row, its sublevels shown beside it. */
 function renderLevels() {
-  if (settings.levelView === 'list') renderLevelsList();
-  else renderLevelsMap();
+  if (settings.levelsView === 'map') renderLevelsMap();
+  else renderLevelsList();
 }
 const levelsTopBar = () => topBar({ left: backButton('/'), title: T.levels });
 
@@ -2143,7 +2145,23 @@ function nextQuestion(quiz) {
   const askNew = planned !== undefined ? planned : quiz.results.length < (quiz.newFirst || 0);
   let candidates = !askNew && earlier.length && (planned !== undefined || Math.random() < 0.5) ? earlier : quiz.focus;
   if (candidates.length > 1) candidates = candidates.filter(x => x !== quiz.last);
-  const target = pickWeighted(candidates, quiz.weight);
+  quiz.uses = quiz.uses || new Map(); // how many times each one was asked in this exercise
+  const used = x => quiz.uses.get(x) || 0;
+  let target;
+  if (quiz.kind === 'text') {
+    // syllables / words: one is heard at most 3 times in an exercise (more only when too few are
+    // learned to fill it); the ones heard less are asked more often; when the level's own ones
+    // have been heard enough, the earlier ones are asked instead
+    const everything = [...new Set([...quiz.pool, ...quiz.extras])];
+    const cap = Math.max(3, Math.ceil(quiz.length / everything.length));
+    const ok = x => used(x) < cap && x !== quiz.last;
+    let list = candidates.filter(ok);
+    if (!list.length) list = everything.filter(ok);
+    if (!list.length) list = everything.filter(x => x !== quiz.last);
+    if (!list.length) list = everything;
+    target = pickWeighted(list, x => 1 / Math.pow(1 + used(x), 2));
+  } else target = pickWeighted(candidates, quiz.weight);
+  quiz.uses.set(target, used(target) + 1);
 
   const count = quiz.choices && quiz.choices[quiz.results.length]
     ? quiz.choices[quiz.results.length]                                    // the level's own number of choices
@@ -2172,6 +2190,32 @@ function nextQuestion(quiz) {
       if (!others.includes(twin)) others = [twin, ...others.filter(x => x !== twin)].slice(0, need);
     } else twin = null;
   }
+
+  // never the same choices as in the question before: when they would be the same set (only in
+  // another order), one of the wrong choices is swapped for another learned one (when there is one)
+  const idOf = x => (quiz.kind === 'text' ? x : x.lower);
+  const setOf = list => list.map(idOf).sort().join('|');
+  if (others.length && setOf([target, ...others]) === quiz.lastSet) {
+    const before = quiz.lastSet.split('|');
+    const unseen = list => list.filter(x => x !== target && !others.includes(x) && !before.includes(idOf(x)));
+    // letters: the learned ones first (the not yet learned ones only when no learned one is left)
+    let fresh = quiz.kind === 'text' ? unseen([...new Set([...quiz.pool, ...quiz.extras])]) : unseen(quiz.pool);
+    if (!fresh.length) fresh = unseen(quiz.extras);
+    if (quiz.kind === 'text') {
+      const near = fresh.filter(x => Math.abs(x.length - target.length) <= 1); // about the same length first
+      if (near.length) fresh = near;
+    }
+    // (the look-alike letter stays, unless it is the only wrong choice: then it steps aside this time)
+    let swappable = others.map((x, k) => k).filter(k => others[k] !== twin);
+    if (!swappable.length) swappable = others.map((x, k) => k);
+    if (fresh.length) {
+      others = [...others];
+      const k = swappable[Math.floor(Math.random() * swappable.length)];
+      if (others[k] === twin) twin = null;
+      others[k] = shuffle(fresh)[0];
+    }
+  }
+  quiz.lastSet = setOf([target, ...others]);
 
   // the choices in a new order: never the same order more than twice in a row
   const keyOf = list => list.map(x => (quiz.kind === 'text' ? x : x.lower)).join('|');
@@ -3357,8 +3401,8 @@ function renderSettings() {
         <div class="switch-row"><span>${T.testMode}</span><button class="switch${settings.testMode ? ' on' : ''}" data-action="toggleTest" role="switch" aria-checked="${settings.testMode}" aria-label="${T.testMode}"></button></div>
         <h3>${T.levelView}</h3>
         <div class="theme-row">
-          ${[['map', '🗺️', T.viewMap], ['list', '📋', T.viewList]].map(([v, ico, label]) =>
-            `<button class="theme-btn${settings.levelView === v ? ' on' : ''}" data-action="setLevelView" data-value="${v}"${navigator.onLine ? '' : ' disabled'}><span class="ico">${ico}</span><span>${label}</span></button>`).join('')}
+          ${[['list', '📋', T.viewList], ['map', '🗺️', T.viewMap]].map(([v, ico, label]) =>
+            `<button class="theme-btn${settings.levelsView === v ? ' on' : ''}" data-action="setLevelView" data-value="${v}"${navigator.onLine ? '' : ' disabled'}><span class="ico">${ico}</span><span>${label}</span></button>`).join('')}
         </div>
         ${navigator.onLine ? '' : `<p class="note">${T.viewOffline}</p>`}
         <button class="text-btn" data-action="go" data-value="/prezentare">${icon('steps')}${T.openOverview}</button>
@@ -3672,7 +3716,7 @@ const actions = {
   },
   setLevelView(value) {
     if (!navigator.onLine) return toast(T.viewOffline); // offline: it cannot be changed
-    settings.levelView = value === 'list' ? 'list' : 'map';
+    settings.levelsView = value === 'map' ? 'map' : 'list';
     saveSettings();
     renderSettings();
   },
