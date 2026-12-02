@@ -63,6 +63,8 @@ const LETTERS = [
 //               e.g. [2, 3, 3, 4]; if left out: 2, 2, 3, 3, 4, 4
 //   quiz      : (optional) questions in the syllable quiz;
 //               if left out: ⭐ 4, ⭐⭐ 5, ⭐⭐⭐ 6
+//   trace     : (optional) letters learned before, also written in the drawing exercise
+//               after the level's own letter, e.g. 'a' (big and small)
 //   syllables : NEW syllables to read and hear (only letters learned so far)
 //   words     : NEW short words to read and hear (only letters learned so far)
 // At most 2 new syllables and words together per level.
@@ -72,8 +74,8 @@ const LEVELS = [
   // letter order: a, m, i, n, d, e, r, u
   { letters: 'a', stars: 1, find: 6, syllables: [],                words: [] },  // one letter alone: nothing to combine yet
 
-  { letters: 'm', stars: 1, find: 6, quiz: 2, syllables: ['ma'],   words: ['mama'] },
-  { letters: 'm', stars: 2, find: 6, quiz: 4, syllables: ['am'],   words: [] },
+  { letters: 'm', stars: 1, find: 6, quiz: 2, trace: 'a', syllables: ['ma'],   words: ['mama'] },
+  { letters: 'm', stars: 2, find: 6, quiz: 4, trace: 'a', syllables: ['am'],   words: [] },
 
   { letters: 'i', stars: 1, syllables: ['mi'],                     words: [] },
   { letters: 'i', stars: 2, syllables: ['ia'],                     words: [] },
@@ -114,6 +116,12 @@ const SIMILAR_PICTURES = [
   ['Manu', 'mine'],                                 // a boy, a man
 ];
 
+// Syllables and words that look too much alike: never in the same exercise (once one of a group
+// has come up in a listening quiz, the others of its group don't come up in it any more).
+const SIMILAR_TEXTS = [
+  ['ea', 'ia'],
+];
+
 // Words that are split into syllables wrongly by the app's simple rule can be split
 // here by hand, with "-" between the syllables (the app shows them as Na + di + a).
 const SYLLABLE_SPLIT = {
@@ -123,6 +131,7 @@ const SYLLABLE_SPLIT = {
   aur: 'a-ur',
   nume: 'nu-me',
   numai: 'nu-mai',
+  Mai: 'M-ai',     // not a real split: shown as M + ai, since ai is the syllable just learned
 };
 
 // ---------------------------------------------------------------------

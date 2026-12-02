@@ -40,6 +40,7 @@ const T = {
   levelsHelp: (done, total) => `${done} din ${total} niveluri trecute. Fiecare literă are până la 3 niveluri: ⭐ introducere, ⭐⭐ exerciții, ⭐⭐⭐ (în plus). Un nivel ⭐ este trecut cu 80% răspunsuri corecte din prima încercare, ⭐⭐ cu 85%, ⭐⭐⭐ cu 90%. Litera următoare se deschide după ⭐⭐.`,
   unlockAll: 'Deschide toate nivelurile',
   testMode: 'Mod de testare: butoane ◀ ▶ pentru a sări între exerciții',
+  traceZip: 'Desen cu cerc și săgeată (în loc de desen liber cu degetul)',
   music: 'Muzică',
   musicSwitch: 'Muzică de fundal (nu se aude în exerciții)',
   resetProgress: 'Șterge progresul',
@@ -73,7 +74,6 @@ const T = {
   themeDark: 'Întunecat',
   themeAuto: 'Automat',
   difficulty: 'dificultate',
-  practiceLocked: 'Exersarea se deschide după primul nivel trecut.',
   overview: 'Prezentare niveluri',
   openOverview: 'Prezentarea nivelurilor',
   overviewHelp: (n, total) => `${n} niveluri, ${total} sarcini în total. Litera nivelului este roșie. Procentul arată cât trebuie să fie corect din prima încercare.`,
@@ -128,6 +128,14 @@ const FILLED = new Set(['stop', 'play']);
 
 function icon(name) {
   return `<svg class="icon${FILLED.has(name) ? ' filled' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
+// The long arrow of the big bottom buttons (the same as on the "next level" button): → or ←.
+function longArrow(back = false) {
+  const shape = back
+    ? '<line x1="31" y1="12" x2="5" y2="12"/><polyline points="13 4 5 12 13 20"/>'
+    : '<line x1="3" y1="12" x2="29" y2="12"/><polyline points="21 4 29 12 21 20"/>';
+  return `<svg class="icon long" viewBox="0 0 34 24" aria-hidden="true">${shape}</svg>`;
 }
 
 /* ---------- Emoji pictures ----------
@@ -193,7 +201,7 @@ const store = {
 };
 
 // bgMusic: the background music, on unless switched off in Setări (browsers start it at the first tap)
-const settings = Object.assign({ unlockAll: false, testMode: false, theme: 'auto', bgMusic: true, levelsView: 'list' }, store.get('bibcit.settings', {}));
+const settings = Object.assign({ unlockAll: false, testMode: false, traceZip: true, theme: 'auto', bgMusic: true, levelsView: 'list' }, store.get('bibcit.settings', {}));
 delete settings.music;
 // levelsView: the levels as a list (the default) or as the map; the older setting (which saved the map) is no longer read
 delete settings.levelView;
@@ -233,16 +241,19 @@ const BY_LOWER = new Map(LETTERS.map(l => [l.lower, l]));
 const fixCedilla = text => text.replace(/ş/g, 'ș').replace(/ţ/g, 'ț').replace(/Ş/g, 'Ș').replace(/Ţ/g, 'Ț');
 
 const LEVEL_DATA = LEVELS.map(level => {
-  const letters = String(level.letters || '').split(/[\s,]+/).filter(Boolean).map(text => {
+  const toLetters = list => String(list || '').split(/[\s,]+/).filter(Boolean).map(text => {
     const letter = BY_LOWER.get(fixCedilla(text.toLocaleLowerCase('ro')));
     if (!letter) console.warn(`letters.js: "${text}" in LEVELS is not in LETTERS`);
     return letter;
   }).filter(Boolean);
+  const letters = toLetters(level.letters);
+  const traceMore = toLetters(level.trace); // letters learned before, written again in the drawing exercise
   const syllables = (level.syllables || []).map(fixCedilla);
   const words = (level.words || []).map(fixCedilla);
   if (syllables.length + words.length > MAX_NEW_ITEMS) console.warn(`letters.js: level ${level.letters} ${'⭐'.repeat(level.stars || 1)} has more than ${MAX_NEW_ITEMS} new syllables/words`);
   return {
     letters,
+    traceMore,
     syllables,
     words,
     items: [...new Set([...syllables, ...words])],
@@ -552,14 +563,16 @@ async function playAndWait(key, fallbackText, token) {
 // Spoken instructions for the learner (record them on the recording page).
 const VOICE = {
   pair: { key: 'V_pair', text: 'Formează perechi din litere mari și mici.' },
-  trace: { key: 'V_trace', text: 'Scrie litera cu degetul, pe linia gri. Începe de la cifra unu.' },
+  // drawing: with the hand and the blue dashed line / free drawing on the grey letter (Settings switch off)
+  trace: { key: 'V_traceHand', text: 'Pune degetul pe mânuță și mergi pe linia albastră.' },
+  traceFree: { key: 'V_traceFree', text: 'Scrie litera cu degetul, pe linia gri.' },
   good: { key: 'V_good', text: 'Bravo!' },
   again: { key: 'V_again', text: 'Mai încearcă o dată.' },
   match: { key: 'V_match', text: 'Formează perechi din imagini și cuvinte.' },
   find: { key: 'V_find', text: 'Ascultă și apasă pe litera pe care o auzi.' },
   initial: { key: 'V_initial', text: 'Ascultă cuvântul. Cu ce literă începe?' },
   // short versions for ⭐⭐ and ⭐⭐⭐ levels (the learner knows the tasks by then)
-  traceShort: { key: 'V_trace3', text: 'Scrie litera.' },
+  writeLetter: { key: 'V_writeLetter', text: 'Scriem litera' }, // then the letter's sound, at every letter of the drawing task
   findShort: { key: 'V_find3', text: 'Găsește litera.' },
   initialShort: { key: 'V_initial3', text: 'Cu ce literă începe?' },
   pairShort: { key: 'V_pair3', text: 'Formează perechi.' },
@@ -568,6 +581,7 @@ const VOICE = {
   words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, "sunt", then the words
   reading: { key: 'V_reading', text: 'Acum citim silabe și cuvinte noi cu litera' }, // then the letter's sound, at the start of the reading step
   sunt: { key: 'V_sunt', text: 'sunt' }, // after "Cuvinte care încep cu litera" and the letter: "…, sunt"
+  pressNext: { key: 'V_pressNext', text: 'Apasă pe săgeată ca să mergi mai departe.' }, // the very first letter page (A), at the end
 };
 const playVoice = (name, delay) => playKey(VOICE[name].key, VOICE[name].text, false, delay);
 
@@ -724,7 +738,9 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 166;
+const APP_VERSION = 249;
+// the drawing instruction that fits what is on the screen: the hand to pull, or free drawing
+const traceVoice = () => (trace && trace.zip ? 'trace' : 'traceFree');
 const $app = document.getElementById('app');
 const currentPath = () => location.hash.slice(1) || '/';
 
@@ -860,6 +876,7 @@ function fullScreenInTasks() {
 function render(entering = false) {
   const path = currentPath();
   fullScreenInTasks(path);
+  $app.classList.toggle('practice-fit', path === '/exercitiu'); // Exersează fits on one screen (style.css)
   clearConfetti();
   const arriving = path !== shownPath;
   if (shownPath !== null && arriving) pageTurn(pageDepth(path) < pageDepth(shownPath) ? 'back' : 'next');
@@ -1020,10 +1037,13 @@ function renderHome() {
         <span class="label">${icon('steps')}<span>${T.levels}</span></span>
       </button>
       <!-- Exersează: its symbol and its name (the name is also said aloud when it starts) -->
-      <button class="home-card practice-card${done ? '' : ' locked'}" data-action="go" data-value="/exercitiu">
+      <!-- still locked (only A and M learned): just a lock, and a tap does nothing -->
+      ${practiceOpen() ? `<button class="home-card practice-card" data-action="go" data-value="/exercitiu">
         <span class="flying" aria-hidden="true">${flyingBits()}</span>
         <span class="label"><span class="big" aria-hidden="true">🔁</span><span>${T.practice}</span></span>
-      </button>
+      </button>` : `<button class="home-card practice-card locked" disabled aria-label="${T.practice}">
+        <span class="label">${icon('lock')}</span>
+      </button>`}
     </div>`;
 }
 
@@ -1059,8 +1079,8 @@ function renderLetter(i) {
           <span class="corner">${icon('volume')}</span>
         </button>` : ''}
       <div class="nav-row">
-        <button class="nav-btn" data-action="prevLetter" aria-label="${T.previous}"${i === 0 ? ' disabled' : ''}>${icon('left')}</button>
-        <button class="nav-btn" data-action="nextLetter" aria-label="${T.next}"${i === LETTERS.length - 1 ? ' disabled' : ''}>${icon('right')}</button>
+        <button class="nav-btn" data-action="prevLetter" aria-label="${T.previous}"${i === 0 ? ' disabled' : ''}>${longArrow(true)}</button>
+        <button class="nav-btn" data-action="nextLetter" aria-label="${T.next}"${i === LETTERS.length - 1 ? ' disabled' : ''}>${longArrow()}</button>
       </div>
     </div>`;
 }
@@ -1242,7 +1262,7 @@ function startLesson(i) {
     ...LEVEL_DATA[i].letters.flatMap(learnWords).map(textKey),
   ]);
   // tracing: each letter of the level, first big, then small
-  const traceList = LEVEL_DATA[i].letters.flatMap(l => [{ l, small: false }, { l, small: true }]);
+  const traceList = [...LEVEL_DATA[i].letters, ...LEVEL_DATA[i].traceMore].flatMap(l => [{ l, small: false }, { l, small: true }]);
   lesson = { level: i, steps, step: 0, pos: 0, part: 0, right: 0, total: 0, log: [], traceList, find: null, initial: null, pair: null, rq: null, passed: false };
 }
 
@@ -1428,7 +1448,7 @@ function nextStep(turn = 'next') {
 // Spoken instructions at the start of a task: the full one in ⭐ levels,
 // a short one from ⭐⭐ on and in Exersează (e.g. "Formează perechi.").
 const withIntro = () => !lesson.practice && LEVEL_DATA[lesson.level].stars === 1;
-const instruction = name => (withIntro() ? name : { trace: 'traceShort', find: 'findShort', initial: 'initialShort', pair: 'pairShort', match: 'pairShort' }[name]);
+const instruction = name => (withIntro() ? name : { find: 'findShort', initial: 'initialShort', pair: 'pairShort', match: 'pairShort' }[name]);
 // A moment of quiet after entering a task, before anything is said, so the learner is ready:
 // a short one in ⭐ levels and Exersează, a longer one from ⭐⭐ on.
 const START_QUIET = 600;       // ms, from ⭐⭐ on
@@ -1469,21 +1489,26 @@ function renderLearn() {
   const letters = LEVEL_DATA[lesson.level].letters;
   const l = letters[lesson.pos];
   const words = learnWords(l);
+  // ⭐ levels, before the introduction has been heard: the word cards wait hidden and fly in one by
+  // one while the introduction says them (see learnAloud)
+  const waiting = words.length && LEVEL_DATA[lesson.level].stars === 1 && nextLocked();
   $app.innerHTML = `
     ${levelTopBar()}
     <div class="page${words.length ? ' learn-page' : ''}">
       <button class="card-btn big-letter${words.length ? ' with-words' : ' huge'}" data-action="playShown" aria-label="${T.listen}">
-        ${glyphs(l)}<span class="corner">${icon('volume')}</span>
+        ${glyphs(l)}
       </button>
       ${words.length ? `
         <div class="learn-words">${words.map(w => `
-          <button class="card-btn learn-word" data-action="wordItem" data-value="${w}" aria-label="${w}">${pictureHTML(WORD_BANK[w])}<span class="w">${markLevelLetter(w, true)}</span></button>`).join('')}
+          <button class="card-btn learn-word${waiting ? ' hidden-card' : ''}" data-action="wordItem" data-value="${w}" aria-label="${w}">${pictureHTML(WORD_BANK[w])}<span class="w">${markLevelLetter(w, true)}</span></button>`).join('')}
         </div>` : ''}
       <div class="nav-row">
-        ${lesson.pos > 0 ? `<button class="nav-btn" data-action="learnPrev" aria-label="${T.previous}">${icon('left')}</button>` : ''}
-        <button class="nav-btn primary" data-action="learnNext" aria-label="${T.next}">${icon('right')}</button>
+        ${lesson.pos > 0 ? `<button class="nav-btn" data-action="learnPrev" aria-label="${T.previous}">${longArrow(true)}</button>` : ''}
+        <button class="listen-btn again-btn" data-action="learnAgain" aria-label="${T.listen}">${icon('volume')}</button>
+        <button class="nav-btn primary${nextLocked() ? ' wait" disabled' : '"'} data-action="learnNext" aria-label="${T.next}">${longArrow()}</button>
       </div>
     </div>`;
+  watchNextLock();
 }
 
 /* On the letter's page, under the letter: at most 4 words that start with it (the sentence
@@ -1495,36 +1520,105 @@ function learnWords(l) {
   const all = wordsStartingWith(l);
   return (all.includes(l.word) ? [l.word, ...all.filter(w => w !== l.word)] : all).slice(0, LEARN_WORDS);
 }
+// the card gets a blue background while its word is said
 async function sayWord(word, token) {
   const btn = [...$app.querySelectorAll('.learn-word')].find(b => b.dataset.value === word);
   if (btn) btn.classList.add('playing');
   await playAndWait(textKey(word), word, token);
   if (btn && token === playToken) btn.classList.remove('playing');
 }
+// The big letter of the letter page gives a little jump while its sound is said.
+function jumpLetter() {
+  const g = $app.querySelector('.big-letter .glyphs');
+  if (!g) return;
+  g.classList.remove('jump');
+  void g.offsetWidth; // restart the animation
+  g.classList.add('jump');
+}
+// The word cards of the letter page: hide them all, fly one in, or show all at once.
+const hideWordCards = () => $app.querySelectorAll('.learn-word').forEach(b => { b.classList.remove('fly-now'); b.classList.add('hidden-card'); });
+function flyInWord(word) {
+  const b = [...$app.querySelectorAll('.learn-word')].find(x => x.dataset.value === word);
+  if (!b || !b.classList.contains('hidden-card')) return;
+  b.classList.remove('hidden-card');
+  void b.offsetWidth; // restart the animation
+  b.classList.add('fly-now');
+}
+const showWordCards = () => $app.querySelectorAll('.learn-word.hidden-card').forEach(b => b.classList.remove('hidden-card'));
+const FLY_TIME = 550; // ms: a card's flight, before its word is said
 const clearWordLights = () => $app.querySelectorAll('.learn-word.playing').forEach(b => b.classList.remove('playing'));
+// The → button at the bottom of the letter page and the reading page stays off until the page's
+// spoken introduction has been heard (once per page and lesson).
+const heardKey = () => stepName() + ':' + lesson.pos;
+const nextLocked = () => !(lesson.heard && lesson.heard[heardKey()]);
+function unlockNext(here, key) {
+  // when the introduction ends, or is cut short by a tap: then as soon as that sound ends too
+  const tryOpen = () => {
+    if (lesson !== here || heardKey() !== key) return; // left the page: it must be heard next time
+    if (soundPlaying()) return setTimeout(tryOpen, 250);
+    if (!here.heard) here.heard = {};
+    here.heard[key] = true;
+    showWordCards(); // (in case the introduction never started)
+    $app.querySelectorAll('.nav-btn.primary.wait').forEach(b => { b.disabled = false; b.classList.remove('wait'); });
+  };
+  tryOpen();
+}
+// Safety net: if the introduction never started (e.g. a tap cut it off before it began), the button
+// opens anyway once nothing has been playing for about 1.5 seconds, so the page can't get stuck.
+function watchNextLock() {
+  if (!nextLocked()) return;
+  const here = lesson, key = heardKey();
+  let idle = 0;
+  const check = () => {
+    if (lesson !== here || heardKey() !== key || !nextLocked()) return;
+    idle = soundPlaying() ? 0 : idle + 1;
+    if (idle >= 3) return unlockNext(here, key);
+    setTimeout(check, 500);
+  };
+  setTimeout(check, 500);
+}
+
 async function learnAloud(l) {
   stopSound();
   clearWordLights();
   const token = playToken;
-  const here = lesson, pos = lesson.pos;
+  const here = lesson, pos = lesson.pos, key = heardKey();
   const still = () => token === playToken && lesson === here && stepName() === 'learn' && lesson.pos === pos;
+  // ⭐ levels: the word cards are hidden, and fly in one by one, each when its word comes
+  const words = LEVEL_DATA[lesson.level].stars === 1 ? learnWords(l) : [];
+  if (words.length) hideWordCards();
+  rippleSound($app.querySelector('.again-btn')); // the 🔊 circle sends out its waves, as in the exercises
+  introToken = token;
   holdSound(token);
   await playAndWait(VOICE.intro.key, VOICE.intro.text, token);       // "Acum învățăm litera"
-  if (still()) await playAndWait(letterKey(l), l.say, token);       // "n"
+  if (still()) { jumpLetter(); await playAndWait(letterKey(l), l.say, token); } // "n" (the letter jumps)
   // ⭐⭐ and ⭐⭐⭐: the letter and its words are shown again, but only the letter is said
-  const words = LEVEL_DATA[lesson.level].stars === 1 ? learnWords(l) : [];
   if (words.length && still()) {
     await pause(700);
     if (still()) await playAndWait(VOICE.words.key, VOICE.words.text, token); // "Cuvinte care încep cu litera"
-    if (still()) await playAndWait(letterKey(l), l.say, token);       // "n"
+    if (still()) { jumpLetter(); await playAndWait(letterKey(l), l.say, token); } // "n"
     if (still()) await playAndWait(VOICE.sunt.key, VOICE.sunt.text, token); // "sunt"
     for (const w of words) {
       if (!still()) break;
-      await pause(500);
+      await pause(150);
+      if (!still()) break;
+      flyInWord(w);
+      await pause(FLY_TIME);
       if (still()) await sayWord(w, token);
     }
   }
+  // the very first letter (A): at the end, how to go on – and the arrow on the → button nudges
+  if (lesson.level === 0 && !lesson.practice && still()) {
+    await pause(600);
+    if (still()) {
+      const next = $app.querySelector('[data-action="learnNext"]');
+      if (next) { next.disabled = false; next.classList.remove('wait'); next.classList.add('beckon'); }
+      await playAndWait(VOICE.pressNext.key, VOICE.pressNext.text, token);
+    }
+  }
+  if (lesson === here && lesson.pos === pos) showWordCards(); // cut short: the rest appear at once
   releaseSound(token);
+  unlockNext(here, key);
 }
 function sayOneWord(word) {
   stopSound();
@@ -1576,13 +1670,16 @@ const STROKES = {
   r: { w: 32, strokes: [line(0, 40, 0, 100), arc(18, 68, 18, 26, 180, 320)] },
 };
 
-const TRACE_COVER = 0.7;    // at least this share of the middle of the grey line must be covered
-const TRACE_OUTSIDE = 0.2;  // at most this share of the drawing may be off the grey line
+// The rules of a good tracing:
+const TRACE_COVER = 0.75;   // 1. at least 75% of the grey line must be drawn over
+const TRACE_OUTSIDE = 0.15; // 2. at most 15% of the drawing may be outside the grey line
+const TRACE_EACH = 0.75;    // 3. and every single stroke (one line of the letter) at least 75% drawn over
+const TRACE_FAR = 0.04;     // 4. at most 4% of the drawing may be far from the grey line
+const TRACE_FAR_AT = 0.5;   //    "far": more than half the grey line's width away from it
+const TRACE_HOLE = 0.5;     // 5. the holes inside a letter (in a, A, R, e...) may be at most half filled in
 const TRACE_TRIES = 3;      // after this many tries the learner may go on anyway
-// The learner's line: thinner than the grey guide (a share of its thickness). The check looks at
-// a thin middle line of the guide (TRACE_MIDDLE), so a hand may wander as far as with a thick pen.
-const TRACE_INK = 0.77;
-const TRACE_MIDDLE = TRACE_INK - 0.4; // the hand may be off by the same amount whatever the pen size
+// The learner's line: 16% thinner than the grey line.
+const TRACE_INK = 0.84;
 
 // The strokes of "M m", placed in a box of W × H pixels.
 // The strokes of one letter shape (e.g. "M" or "m"), as big as fits in W × H pixels.
@@ -1664,9 +1761,10 @@ function renderTrace() {
         <canvas class="trace-demo"></canvas>
         <canvas class="trace-canvas"></canvas>
         <div class="trace-result" aria-hidden="true"></div>
+        ${settings.testMode ? '<div class="trace-stats" aria-hidden="true"></div>' : ''}
       </div>
       <div class="nav-row">
-        <button class="nav-btn" data-action="traceDemo" aria-label="${T.traceShow}"><span class="finger">👆</span></button>
+        ${traceExam() ? '' : `<button class="nav-btn" data-action="traceDemo" aria-label="${T.traceShow}"><span class="finger">👆</span></button>`}
         <button class="nav-btn" data-action="traceClear" aria-label="${T.clear}">${icon('refresh')}</button>
         <button class="nav-btn primary finish" data-action="traceCheck" aria-label="${T.next}" disabled>${icon('check')}</button>
       </div>
@@ -1688,16 +1786,29 @@ function renderTrace() {
     fitGuide(wrap, wrap.querySelector('.trace-guide-text .glyphs'));
     setFinishEnabled(true); // not checked, so the learner can always go on
   }
-  setupInk(wrap.querySelector('.trace-canvas'), layout ? layout.width * TRACE_INK : null);
+  if (layout && zipMode() && !traceExam()) {
+    setupZip(wrap.querySelector('.trace-canvas'));
+    $app.querySelector('[data-action="traceCheck"]').remove(); // the zipper needs no ✓: open it and it's done
+  } else setupInk(wrap.querySelector('.trace-canvas'), layout ? layout.width * TRACE_INK : null);
   if (layout) {
-    sayTraceLetter(l);
-    // the finger shows how to write it (⭐⭐⭐ and Exersează: only with 👆)
-    if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3) setTimeout(() => playDemo(), 400);
+    // the finger shows how to write it once the voice has finished, or, in A and M ⭐, together
+    // with "Pune degetul pe mânuță…" (⭐⭐⭐ and Exersează: only with 👆)
+    const t = trace, auto = !lesson.practice && LEVEL_DATA[lesson.level].stars < 3;
+    const startDemo = () => {
+      if (trace !== t || !t.introPending) return;
+      t.introPending = false;
+      playDemo();
+    };
+    if (auto) {
+      t.demoBusy = true; // (no drawing while the voice speaks and before the demo either)
+      t.introPending = true;
+    }
+    sayTraceLetter(l, startDemo).then(() => setTimeout(startDemo, 400));
   }
 }
 
 // Tracing: the spoken instruction (at the first letter of the step), then the letter's own sound.
-async function sayTraceLetter(l) {
+async function sayTraceLetter(l, onHowTo = () => {}) {
   stopSound();
   const token = playToken;
   await pause(startQuiet());         // a moment of quiet first (longer from ⭐⭐ on)
@@ -1711,18 +1822,30 @@ async function sayTraceLetter(l) {
     await pause(400);
     releaseSound(token);
   }
+  // first letter of the task: "Scriem litera" and the letter, then, in the first two levels
+  // (A and M ⭐), how to use the hand; every next letter: only the letter
+  holdSound(token);
   if (lesson.pos === 0) {
-    const v = VOICE[instruction('trace')];
-    holdSound(token);
+    await playAndWait(VOICE.writeLetter.key, VOICE.writeLetter.text, token);
+    if (token !== playToken) return;
+    await pause(150);
+  }
+  await playAndWait(letterKey(l), l.say, token);
+  if (token !== playToken) return;
+  if (lesson.pos === 0 && traceHowTo()) {
+    await pause(400);
+    const v = VOICE[traceVoice()];
+    onHowTo(); // the demo goes along with this sentence
     await playAndWait(v.key, v.text, token);
     if (token !== playToken) return;
-    await pause(300);
-    releaseSound(token);
   }
-  if (token === playToken) playLetter(l);
+  releaseSound(token);
 }
+// the first levels of all (A ⭐ and M ⭐) explain how to write with the hand
+const traceHowTo = () => !lesson.practice && LEVEL_DATA[lesson.level].stars === 1
+  && ['a', 'm'].includes((LEVEL_DATA[lesson.level].letters[0] || {}).lower);
 
-// Grey letter with a numbered dot where each stroke starts.
+// Grey letter with a green dot where each stroke starts (no numbers).
 function drawGuide(ctx, layout) {
   // the writing line, so you can see the small letter is lower than the big one
   ctx.strokeStyle = cssVar('--line');
@@ -1734,6 +1857,7 @@ function drawGuide(ctx, layout) {
   ctx.stroke();
   ctx.setLineDash([]);
   drawStrokes(ctx, layout.strokes, layout.width, cssVar('--guide'));
+  if (zipMode() || traceExam()) return; // (pulling: the circle shows where each stroke starts; ⭐⭐⭐: no hints)
   const r = Math.max(11, layout.width * 0.42);
   ctx.font = `700 ${Math.round(r * 1.2)}px Andika, sans-serif`;
   ctx.textAlign = 'center';
@@ -1754,8 +1878,7 @@ function drawGuide(ctx, layout) {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillText(String(layout.numbers[k]), x, y + 1);
+    // (no number in the dot: the green dot only shows where a stroke starts)
   });
 }
 
@@ -1785,6 +1908,7 @@ function setupInk(canvas, width) {
     return { x: (e.clientX - r.left) * canvas.offsetWidth / r.width, y: (e.clientY - r.top) * canvas.offsetHeight / r.height };
   };
   canvas.addEventListener('pointerdown', e => {
+    if (trace && trace.demoBusy) return; // no drawing while the demo is showing how
     stopDemo();
     canvas.setPointerCapture(e.pointerId);
     last = point(e);
@@ -1793,6 +1917,7 @@ function setupInk(canvas, width) {
     ctx.beginPath();
     ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
+    showTraceStats();
   });
   canvas.addEventListener('pointermove', e => {
     if (!last) return;
@@ -1802,8 +1927,9 @@ function setupInk(canvas, width) {
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
     last = p;
+    showTraceStats();
   });
-  const end = () => { last = null; };
+  const end = () => { last = null; showTraceStats(true); };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
 }
@@ -1815,6 +1941,12 @@ function setFinishEnabled(on) {
 }
 
 function clearInk() {
+  if (trace.zip) { // the zipper: closed again, the pull back at the start
+    trace.zip.s = 0;
+    trace.zip.d = 0;
+    trace.inked = false;
+    return redrawZip();
+  }
   const ctx = trace.ink.getContext('2d');
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1822,6 +1954,24 @@ function clearInk() {
   ctx.restore();
   trace.inked = false;
   if (trace.layout) setFinishEnabled(false);
+  showTraceStats(true);
+}
+
+// Test mode: the three tracing rules, measured live while drawing (green = rule kept, red = not yet).
+let traceStatsAt = 0;
+function showTraceStats(now = false) {
+  const el = $app.querySelector('.trace-stats');
+  if (!el || !trace.layout || trace.zip) return;
+  if (!now && Date.now() - traceStatsAt < 120) return; // a few times a second is enough
+  traceStatsAt = Date.now();
+  const s = scoreTrace();
+  const pct = x => Math.round(x * 100) + '%';
+  const row = (label, value, ok) => `<span class="${ok ? 'ok' : 'no'}">${label} ${pct(value)}</span>`;
+  el.innerHTML = row('plin', s.cover, s.cover >= TRACE_COVER) + ` / ${pct(TRACE_COVER)}<br>`
+    + row('afară', s.outside, s.outside <= TRACE_OUTSIDE) + ` / ${pct(TRACE_OUTSIDE)}<br>`
+    + row('linie', s.weakest, s.weakest >= TRACE_EACH) + ` / ${pct(TRACE_EACH)}<br>`
+    + row('departe', s.far, s.far <= TRACE_FAR) + ` / ${pct(TRACE_FAR)}`
+    + (s.hasHole ? '<br>' + row('gaură', s.hole, s.hole <= TRACE_HOLE) + ` / ${pct(TRACE_HOLE)}` : '');
 }
 
 // Big ✓ (good) or ✗ (try again) over the drawing; '' hides it.
@@ -1865,8 +2015,14 @@ function fingerTip(size) {
 }
 
 // Finger demo: draws the letter stroke by stroke, with a finger moving along.
+// ⭐⭐⭐ levels: the letter is drawn freely, with no circle, no start dots and no demo, and checked
+// by the five drawing rules
+const traceExam = () => !!lesson && !lesson.practice && LEVEL_DATA[lesson.level].stars >= 3;
+
 function playDemo() {
-  if (!trace || !trace.layout || !trace.demo) return;
+  if (!trace || !trace.layout || !trace.demo || traceExam()) return;
+  trace.demoBusy = true; // drawing waits until the demo is over (stopDemo)
+  if (trace.zip) return playZipDemo();
   const id = ++trace.demoId;
   const ctx = trace.demo;
   const { strokes, width } = trace.layout;
@@ -1941,6 +2097,9 @@ function playDemo() {
 function stopDemo() {
   if (!trace || !trace.demo) return;
   trace.demoId++;
+  trace.demoBusy = false;
+  if (trace.ink) trace.ink.style.opacity = ''; // (the zipper demo hid the learner's zipper)
+  if (trace.zip) redrawZip();
   const canvas = trace.demo.canvas;
   trace.demo.save();
   trace.demo.setTransform(1, 0, 0, 1, 0, 0);
@@ -1949,78 +2108,384 @@ function stopDemo() {
 }
 
 // How well the drawing fits the letter:
-//   cover   = share of the middle of the grey line that was drawn over
-//   outside = share of the drawing that is off the grey line (with some leeway)
+//   cover   = share of the grey line that was drawn over
+//   outside = share of the drawing that is outside the grey line
+//   weakest = how much of the least drawn stroke was drawn over
+//   far     = share of the drawing that is far from the grey line
+//   hole    = how much of the letter's holes (the closed spaces inside it) was drawn over
 function scoreTrace() {
   const { strokes, width } = trace.layout;
   const box = { width: trace.ink.offsetWidth, height: trace.ink.offsetHeight };
   const k = 0.5; // check at half size: fast enough on any phone
   const w = Math.max(1, Math.round(box.width * k));
   const h = Math.max(1, Math.round(box.height * k));
-  const mask = lineWidth => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
-    ctx.scale(k, k);
-    drawStrokes(ctx, strokes, lineWidth, '#000');
-    return ctx.getImageData(0, 0, w, h).data;
-  };
-  const mask1 = (stroke, lineWidth) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext('2d');
-    ctx.scale(k, k);
-    drawStrokes(ctx, [stroke], lineWidth, '#000');
-    return ctx.getImageData(0, 0, w, h).data;
-  };
-  const middle = mask(width * TRACE_MIDDLE);
-  const allowed = mask(width * 2);
-  const perStroke = strokes.map(st => mask1(st, width * TRACE_MIDDLE));
+  const toPixels = canvas => canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const grey = document.createElement('canvas');
+  grey.width = w;
+  grey.height = h;
+  const greyCtx = grey.getContext('2d');
+  greyCtx.scale(k, k);
+  drawStrokes(greyCtx, strokes, width, '#000');
   const inkCanvas = document.createElement('canvas');
   inkCanvas.width = w;
   inkCanvas.height = h;
-  const inkCtx = inkCanvas.getContext('2d');
-  inkCtx.drawImage(trace.ink, 0, 0, w, h);
-  const ink = inkCtx.getImageData(0, 0, w, h).data;
+  inkCanvas.getContext('2d').drawImage(trace.ink, 0, 0, w, h);
+  const near = document.createElement('canvas');   // the grey line with a border of TRACE_FAR_AT on each side
+  near.width = w;
+  near.height = h;
+  const nearCtx = near.getContext('2d');
+  nearCtx.scale(k, k);
+  drawStrokes(nearCtx, strokes, width * (1 + 2 * TRACE_FAR_AT), '#000');
+  const line = toPixels(grey), ink = toPixels(inkCanvas), nearPx = toPixels(near);
+  const perStroke = strokes.map(stroke => {   // each stroke of the letter on its own
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.scale(k, k);
+    // a dot (the dot of i) is checked against the finger's own size: a neat tap fills it all
+    const length = stroke.slice(1).reduce((sum, p, j) => sum + Math.hypot(p[0] - stroke[j][0], p[1] - stroke[j][1]), 0);
+    drawStrokes(ctx, [stroke], length < width / 2 ? width * TRACE_INK : width, '#000');
+    return toPixels(c);
+  });
+  const strokeAll = strokes.map(() => 0), strokeHit = strokes.map(() => 0);
 
-  let middleAll = 0, middleHit = 0, inkAll = 0, inkOut = 0;
-  const strokeAll = strokes.map(() => 0);
-  const strokeHit = strokes.map(() => 0);
+  const hole = letterHoles(line, w, h);
+  let lineAll = 0, lineHit = 0, inkAll = 0, inkOut = 0, inkFar = 0, holeAll = 0, holeHit = 0;
   for (let i = 3; i < ink.length; i += 4) {
-    const drawn = ink[i] > 60;
-    if (middle[i] > 128) {
-      middleAll++;
-      if (drawn) middleHit++;
+    const drawn = ink[i] > 128;
+    const onLine = line[i] > 128;
+    if (onLine) {
+      lineAll++;
+      if (drawn) lineHit++;
+      perStroke.forEach((m, n) => {
+        if (m[i] > 128) {
+          strokeAll[n]++;
+          if (drawn) strokeHit[n]++;
+        }
+      });
     }
-    perStroke.forEach((m, s) => {
-      if (m[i] > 128) {
-        strokeAll[s]++;
-        if (drawn) strokeHit[s]++;
-      }
-    });
     if (drawn) {
       inkAll++;
-      if (allowed[i] < 128) inkOut++;
+      if (!onLine) inkOut++;
+      if (nearPx[i] <= 128) inkFar++;
+    }
+    if (hole[i >> 2]) {
+      holeAll++;
+      if (drawn) holeHit++;
     }
   }
   return {
-    cover: middleAll ? middleHit / middleAll : 0,
-    weakest: Math.min(...strokeAll.map((n, s) => (n ? strokeHit[s] / n : 1))), // the least covered stroke
+    cover: lineAll ? lineHit / lineAll : 0,
+    weakest: Math.min(...strokeAll.map((n, j) => (n ? strokeHit[j] / n : 1))), // the least drawn stroke
     outside: inkAll ? inkOut / inkAll : 0,
+    far: inkAll ? inkFar / inkAll : 0,
+    hole: holeAll ? holeHit / holeAll : 0,
+    hasHole: holeAll > 0,
   };
 }
 
-const TRACE_EACH = 0.5; // every single stroke must be at least this much covered
-const traceGood = s => s.cover >= TRACE_COVER && s.weakest >= TRACE_EACH && s.outside <= TRACE_OUTSIDE;
+// The holes of the letter: the places off the grey line that can't be reached from the edge of
+// the box without crossing the line (inside a, A, R...). 1 = hole, per pixel.
+function letterHoles(line, w, h) {
+  const out = new Uint8Array(w * h);
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  const push = p => { if (!seen[p] && line[p * 4 + 3] <= 128) { seen[p] = 1; stack.push(p); } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (stack.length) {
+    const p = stack.pop(), x = p % w;
+    if (x > 0) push(p - 1);
+    if (x < w - 1) push(p + 1);
+    if (p >= w) push(p - w);
+    if (p < w * (h - 1)) push(p + w);
+  }
+  let count = 0;
+  for (let p = 0; p < w * h; p++) if (!seen[p] && line[p * 4 + 3] <= 128) { out[p] = 1; count++; }
+  return count >= 12 ? out : new Uint8Array(w * h); // a few stray pixels are not a hole
+}
+
+const traceGood = s => s.cover >= TRACE_COVER && s.outside <= TRACE_OUTSIDE && s.weakest >= TRACE_EACH && s.far <= TRACE_FAR && s.hole <= TRACE_HOLE;
+
+
+
+/* ---------- Tracing with a zipper ("fermoar") ----------
+   Instead of drawing freely, the learner pulls a zipper's pull along each stroke of the grey
+   letter, in writing order; behind it the stroke opens up in colour. The pull only moves along its
+   stroke and only forward, so the letter is always written the right way. The 👆 demo shows the
+   same thing: the pull moving by itself. (Settings: "Desen cu fermoar"; off = free finger drawing.) */
+const zipMode = () => settings.traceZip !== false;
+const strokeLengths = strokes => strokes.map(st => st.reduce((sum, p, k) => (k ? sum + Math.hypot(p[0] - st[k - 1][0], p[1] - st[k - 1][1]) : 0), 0));
+
+// the point at distance d along a stroke, and the direction of the stroke there (radians)
+function pointAlong(stroke, d) {
+  let done = 0;
+  for (let k = 1; k < stroke.length; k++) {
+    const [x0, y0] = stroke[k - 1], [x1, y1] = stroke[k];
+    const seg = Math.hypot(x1 - x0, y1 - y0);
+    if (!seg) continue;
+    if (done + seg >= d || k === stroke.length - 1) {
+      const t = Math.min(1, Math.max(0, (d - done) / seg));
+      return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, a: Math.atan2(y1 - y0, x1 - x0) };
+    }
+    done += seg;
+  }
+  return { x: stroke[0][0], y: stroke[0][1], a: Math.PI / 2 };
+}
+// the part of a stroke between distances a and b, as the current path (false: nothing to draw)
+function pathPart(ctx, stroke, a, b) {
+  ctx.beginPath();
+  let done = 0, started = false;
+  for (let k = 1; k < stroke.length; k++) {
+    const [x0, y0] = stroke[k - 1], [x1, y1] = stroke[k];
+    const seg = Math.hypot(x1 - x0, y1 - y0);
+    const s0 = Math.max(a, done), s1 = Math.min(b, done + seg);
+    if (seg && s1 >= s0) {
+      const at = d => [x0 + ((x1 - x0) * (d - done)) / seg, y0 + ((y1 - y0) * (d - done)) / seg];
+      if (!started) { ctx.moveTo(...at(s0)); started = true; }
+      ctx.lineTo(...at(s1));
+    }
+    done += seg;
+  }
+  return started;
+}
+// the place along the stroke (between distances lo and hi) closest to point p, and how far p is
+function projectOn(stroke, p, lo, hi) {
+  let best = { d: lo, dist: Infinity }, done = 0;
+  for (let k = 1; k < stroke.length; k++) {
+    const [x0, y0] = stroke[k - 1], [x1, y1] = stroke[k];
+    const seg = Math.hypot(x1 - x0, y1 - y0);
+    if (seg && done + seg >= lo && done <= hi) {
+      let t = ((p.x - x0) * (x1 - x0) + (p.y - y0) * (y1 - y0)) / (seg * seg);
+      t = Math.max(Math.max(0, (lo - done) / seg), Math.min(Math.min(1, (hi - done) / seg), t));
+      const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist < best.dist) best = { d: done + seg * t, dist };
+    }
+    done += seg;
+  }
+  return best;
+}
+
+// Dashes along the lines still to be written: dash and gap, as parts of the line's width.
+const DASH_ON = 0.32, DASH_OFF = 0.22;
+// Where a line runs on top of an earlier one (u: the second line goes down where the first went up),
+// its dashes are shifted so they fall exactly on the earlier line's dashes, and it still looks like
+// one striped line. Returns the shift for line k (remembered on the layout).
+function dashPhase(layout, k) {
+  const memo = layout.dashMemo || (layout.dashMemo = {});
+  if (memo[k] !== undefined) return memo[k];
+  memo[k] = 0;
+  const { strokes, width } = layout;
+  const lengths = strokeLengths(strokes);
+  const T = width * (DASH_ON + DASH_OFF), D = width * DASH_ON;
+  const L = lengths[k], step = Math.max(1, width * 0.1), minRun = width * 1.2;
+  for (let j = 0; j < k; j++) {
+    if (isDotStroke(lengths[j], width)) continue;
+    // the longest stretch of line k that lies on line j
+    let best = null, runFrom = null;
+    const n = Math.ceil(L / step);
+    for (let i = 0; i <= n; i++) {
+      const at = (L * i) / n;
+      const on = projectOn(strokes[j], pointAlong(strokes[k], at), 0, Infinity).dist < width * 0.25;
+      if (on && runFrom === null) runFrom = at;
+      if ((!on || i === n) && runFrom !== null) {
+        const end = on ? at : at - L / n;
+        if (end - runFrom >= minRun && (!best || end - runFrom > best[1] - best[0])) best = [runFrom, end];
+        runFrom = null;
+      }
+    }
+    if (!best) continue;
+    const x2 = (best[0] + best[1]) / 2, p = pointAlong(strokes[k], x2);
+    const x1 = projectOn(strokes[j], p, 0, Infinity).d;
+    const same = Math.cos(p.a - pointAlong(strokes[j], x1).a) > 0;
+    const offJ = dashPhase(layout, j);
+    // same direction: x2 + off = x1 + offJ; opposite: the pattern is mirrored, so a dash still
+    // covers the same piece of the letter
+    const off = same ? x1 + offJ - x2 : D - (x1 + x2 + offJ);
+    memo[k] = ((off % T) + T) % T;
+    break;
+  }
+  return memo[k];
+}
+
+// One picture of the pulled letter: the opened part in colour, a dashed line with an arrowhead
+// along the rest of the stroke being written (stroke s), and the round handle at distance d.
+function drawZipper(ctx, layout, s, d, press = 1) {
+  const { strokes, width } = layout;
+  const lengths = strokeLengths(strokes);
+  const canvas = ctx.canvas;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const blue = cssVar('--accent') || '#1E4FB5';
+  const opened = k => (k < s ? lengths[k] : k === s ? d : 0);
+  // the opened part
+  ctx.strokeStyle = blue;
+  ctx.lineWidth = width * 0.9;
+  strokes.forEach((st, k) => { if (opened(k) > 0 && pathPart(ctx, st, 0, opened(k))) ctx.stroke(); });
+  if (s >= strokes.length) return;
+  // the way still to go, on every line not yet written: dashes (no arrowheads)
+  for (let k = strokes.length - 1; k >= s; k--) {
+    const line = strokes[k], L = lengths[k];
+    if (isDotStroke(L, width)) continue;
+    const from = k === s ? d : 0, to = L;
+    ctx.save();
+    ctx.strokeStyle = blue;
+    ctx.lineWidth = Math.max(3, width * 0.13);
+    ctx.setLineDash([width * DASH_ON, width * DASH_OFF]);
+    // the dashes stay in place on the letter while the hand moves, and lie exactly on the dashes
+    // of an earlier line where the two run on top of each other
+    ctx.lineDashOffset = from + dashPhase(layout, k);
+    if (to > from && pathPart(ctx, line, from, to)) ctx.stroke();
+    ctx.restore();
+  }
+  const st = strokes[s], len = lengths[s];
+  drawPull(ctx, pointAlong(st, d), width, blue, isDotStroke(len, width), press);
+}
+// the handle: the 👆 hand with its fingertip on the line (press < 1: pressing down, in the demo)
+function drawPull(ctx, p, width, blue, dot = false, press = 1) {
+  const size = Math.round(width * 2.2 * press);
+  ctx.save();
+  ctx.font = `${size}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const tip = fingerTip(size);
+  drawFinger(ctx, p.x - tip.x, p.y - tip.y, size);
+  ctx.restore();
+}
+
+// a dot (the dot of i) is not pulled but pressed
+const isDotStroke = (len, width) => len < width * 0.5;
+const redrawZip = () => { if (trace && trace.zip) drawZipper(trace.zip.ctx, trace.layout, trace.zip.s, trace.zip.d); };
+const soundZipStroke = () => tones([700], 'sine', 0.06, 0.06); // a stroke fully opened
+
+// The learner pulls the zipper: grab the pull, move it along the stroke.
+function setupZip(canvas) {
+  const { ctx } = sizeCanvas(canvas);
+  trace.ink = canvas;
+  trace.zip = { s: 0, d: 0, ctx };
+  trace.zipLengths = strokeLengths(trace.layout.strokes);
+  redrawZip();
+  let dragging = false;
+  const point = e => {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * canvas.offsetWidth / r.width, y: (e.clientY - r.top) * canvas.offsetHeight / r.height };
+  };
+  canvas.addEventListener('pointerdown', e => {
+    if (!trace || trace.done || !trace.zip || trace.demoBusy) return; // (not while the demo shows how)
+    stopDemo();
+    const z = trace.zip, { strokes, width } = trace.layout;
+    const p = point(e), pull = pointAlong(strokes[z.s], z.d);
+    if (Math.hypot(p.x - pull.x, p.y - pull.y) > width * 0.8) return; // only a touch on the circle itself grabs it
+    trace.inked = true;
+    if (isDotStroke(trace.zipLengths[z.s], width)) { // a dot: one press and it's there
+      z.s++;
+      z.d = 0;
+      redrawZip();
+      if (z.s >= strokes.length) return traceSuccess();
+      return soundZipStroke();
+    }
+    dragging = true;
+    trace.inked = true;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging || !trace || trace.done || !trace.zip) return;
+    const z = trace.zip, { strokes, width } = trace.layout, len = trace.zipLengths[z.s];
+    if (isDotStroke(len, width)) return; // a dot is pressed, not pulled
+    const p = point(e), pull = pointAlong(strokes[z.s], z.d);
+    // the finger must stay on the circle: a finger that runs ahead of it or leaves the line lets go
+    if (Math.hypot(p.x - pull.x, p.y - pull.y) > width * 1.3) { dragging = false; return; }
+    const best = projectOn(strokes[z.s], p, Math.max(0, z.d - width * 0.5), Math.min(len, z.d + width * 1.2));
+    if (best.dist > width * 0.6) { dragging = false; return; }
+    if (best.d <= z.d) return; // backwards
+    z.d = best.d;
+    if (z.d >= len - width * 0.3) { // this stroke is open: on to the next one
+      z.s++;
+      z.d = 0;
+      if (z.s >= strokes.length) {
+        dragging = false;
+        redrawZip();
+        return traceSuccess();
+      }
+      soundZipStroke();
+    }
+    redrawZip();
+  });
+  const end = () => { dragging = false; };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+}
+
+// The 👆 demo with the zipper: the pull opens every stroke by itself.
+function playZipDemo() {
+  const id = ++trace.demoId;
+  const ctx = trace.demo, layout = trace.layout;
+  const lengths = strokeLengths(layout.strokes);
+  const speed = ctx.canvas.offsetHeight * 0.45; // pixels per second
+  if (trace.ink) trace.ink.style.opacity = '0'; // the learner's zipper hides while the demo runs
+  let s = 0, d = 0, last = null, pauseUntil = 0, pressAt = null;
+  function frame(time) {
+    if (!trace || trace.demoId !== id) return;
+    if (last === null) last = time;
+    const dt = (time - last) / 1000;
+    last = time;
+    if (time >= pauseUntil && isDotStroke(lengths[s], layout.width)) {
+      // a dot: the circle is pressed down and comes back up
+      if (pressAt === null) pressAt = time;
+      const t = (time - pressAt) / 700;
+      if (t < 1) {
+        drawZipper(ctx, layout, s, 0, 1 - 0.22 * Math.sin(Math.PI * Math.min(1, t * 1.6)));
+        return requestAnimationFrame(frame);
+      }
+      pressAt = null;
+      d = lengths[s];
+    } else if (time >= pauseUntil) d += dt * speed;
+    if (d >= lengths[s]) {
+      s++;
+      d = 0;
+      pauseUntil = time + 250; // a short stop before the next stroke
+      if (s >= layout.strokes.length) {
+        drawZipper(ctx, layout, s, 0);
+        setTimeout(() => { if (trace && trace.demoId === id) stopDemo(); }, 800);
+        return;
+      }
+    }
+    drawZipper(ctx, layout, s, d);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// A letter opened all the way with the zipper: right (scored like a good drawing).
+function traceSuccess() {
+  trace.tries++;
+  if (trace.tries === 1) {
+    scoreTask(true);
+    lesson.traceRes[lesson.pos] = true;
+    const dot = $app.querySelectorAll('.trace-bubble .dots i')[lesson.pos];
+    if (dot) dot.className = 'ok';
+  }
+  trace.done = true;
+  soundRight();
+  playVoice('good', 0.35);
+  traceResult('good');
+  $app.querySelector('.trace-wrap').classList.add('good');
+  const here = lesson, step = lesson.step, pos = lesson.pos;
+  setTimeout(() => { if (stillHere(here, step) && lesson.pos === pos) traceNextLetter(); }, 1600);
+}
 
 function traceCheck() {
   if (!trace || trace.done) return;
   if (!trace.layout) return traceNextLetter(); // letter without stroke shapes: not checked
 
   if (!trace.inked) {
-    playVoice('trace');
+    playVoice(traceVoice());
     return playDemo();
   }
   const good = traceGood(scoreTrace());
@@ -2050,7 +2515,7 @@ function traceCheck() {
     // Don't get stuck: the check button now moves on.
     const btn = $app.querySelector('[data-action="traceCheck"]');
     btn.dataset.action = 'traceSkip';
-    btn.innerHTML = icon('right');
+    btn.innerHTML = longArrow();
   }
   setTimeout(() => {
     if (!trace || trace.done) return;
@@ -2203,7 +2668,20 @@ function makeReadQuiz(i) {
   return quiz;
 }
 
+// Syllables / words of the same SIMILAR_TEXTS group (letters.js), e.g. ea and ia.
+const textGroup = t => (typeof SIMILAR_TEXTS === 'object' ? SIMILAR_TEXTS.findIndex(g => g.includes(t)) : -1);
+const textsClash = (a, b) => a !== b && textGroup(a) >= 0 && textGroup(a) === textGroup(b);
+
 function nextQuestion(quiz) {
+  // in syllable / word quizzes: the ones kept out of this exercise because a look-alike came up
+  if (!quiz.blocked) {
+    // the level's own new ones always win: their look-alikes are kept out from the start
+    quiz.blocked = new Set();
+    if (quiz.kind === 'text') [...quiz.pool, ...quiz.extras].forEach(x => {
+      if (!quiz.focus.includes(x) && quiz.focus.some(f => textsClash(f, x))) quiz.blocked.add(x);
+    });
+  }
+  const allowed = x => quiz.kind !== 'text' || !quiz.blocked.has(x);
   const earlier = quiz.pool.filter(x => !quiz.focus.includes(x));
   const planned = quiz.plan ? quiz.plan[quiz.results.length] : undefined;
   const askNew = planned !== undefined ? planned : quiz.results.length < (quiz.newFirst || 0);
@@ -2218,10 +2696,11 @@ function nextQuestion(quiz) {
     // have been heard enough, the earlier ones are asked instead
     const everything = [...new Set([...quiz.pool, ...quiz.extras])];
     const cap = Math.max(3, Math.ceil(quiz.length / everything.length));
-    const ok = x => used(x) < cap && x !== quiz.last;
+    const ok = x => used(x) < cap && x !== quiz.last && allowed(x);
     let list = candidates.filter(ok);
     if (!list.length) list = everything.filter(ok);
-    if (!list.length) list = everything.filter(x => x !== quiz.last);
+    if (!list.length) list = everything.filter(x => x !== quiz.last && allowed(x));
+    if (!list.length) list = everything.filter(allowed);
     if (!list.length) list = everything;
     target = pickWeighted(list, x => 1 / Math.pow(1 + used(x), 2));
   } else target = pickWeighted(candidates, quiz.weight);
@@ -2240,7 +2719,12 @@ function nextQuestion(quiz) {
     const similar = shuffle(old.filter(x => Math.abs(x.length - target.length) <= 1));
     const rest = shuffle(old.filter(x => !similar.includes(x)));
     const order = Math.random() < 0.5 ? [...fresh, ...similar, ...rest] : [...similar, ...fresh, ...rest];
-    others = order.slice(0, need);
+    // never two look-alikes (ea, ia) side by side, and none that this exercise keeps out
+    others = [];
+    for (const x of order) {
+      if (others.length >= need) break;
+      if (allowed(x) && !textsClash(x, target) && !others.some(o => textsClash(o, x))) others.push(x);
+    }
   } else {
     others = shuffle(quiz.pool.filter(x => x !== target)).slice(0, need);
     if (others.length < need) others = others.concat(quiz.extras.slice(0, need - others.length));
@@ -2265,6 +2749,7 @@ function nextQuestion(quiz) {
     // letters: the learned ones first (the not yet learned ones only when no learned one is left)
     let fresh = quiz.kind === 'text' ? unseen([...new Set([...quiz.pool, ...quiz.extras])]) : unseen(quiz.pool);
     if (!fresh.length) fresh = unseen(quiz.extras);
+    if (quiz.kind === 'text') fresh = fresh.filter(x => allowed(x) && ![target, ...others].some(o => textsClash(o, x)));
     if (quiz.kind === 'text') {
       const near = fresh.filter(x => Math.abs(x.length - target.length) <= 1); // about the same length first
       if (near.length) fresh = near;
@@ -2280,6 +2765,10 @@ function nextQuestion(quiz) {
     }
   }
   quiz.lastSet = setOf([target, ...others]);
+  if (quiz.kind === 'text') { // what came up now keeps its look-alikes out of the rest of the exercise
+    const shown = [target, ...others];
+    [...new Set([...quiz.pool, ...quiz.extras])].forEach(x => { if (shown.some(o => textsClash(o, x))) quiz.blocked.add(x); });
+  }
 
   // the choices in a new order: never the same order more than twice in a row
   const keyOf = list => list.map(x => (quiz.kind === 'text' ? x : x.lower)).join('|');
@@ -2351,7 +2840,7 @@ function renderChoice(quiz) {
   const options = q.options.map((item, i) => {
     const wrong = q.wrong.includes(i);
     const correct = q.done && item === q.target;
-    return `<button class="option${quiz.kind === 'text' ? ' text' : ''}${wrong ? ' wrong' : ''}${correct ? ' correct' : ''}" data-action="answer" data-value="${i}"${wrong ? ' disabled' : ''}>${quiz.kind === 'text' ? markLevelLetter(item) : optionText(quiz, item)}</button>`;
+    return `<button class="option${quiz.kind === 'text' ? ' text' : ''}${wrong ? ' wrong' : ''}${correct ? ' correct' : ''}" data-action="answer" data-value="${i}"${wrong ? ' disabled' : ''}>${quiz.kind === 'text' ? `<span class="ot">${markLevelLetter(item)}</span>` : optionText(quiz, item)}</button>`;
   }).join('');
   let dots = '';
   for (let k = 0; k < quiz.length; k++) {
@@ -2364,12 +2853,35 @@ function renderChoice(quiz) {
     <div class="quiz">
       ${questionBubble(dots, quiz.length, quiz.results.length)}
       ${q.word
-        ? `<button class="listen-btn word-card" data-action="listen" aria-label="${T.listen}">${pictureHTML(WORD_BANK[q.word])}<span class="ear">${icon('volume')}</span></button>`
+        ? `<button class="listen-btn word-card" data-action="listen" aria-label="${T.listen}">${pictureHTML(WORD_BANK[q.word])}</button>`
         : `<button class="listen-btn" data-action="listen" aria-label="${T.listen}">${icon('volume')}</button>`}
       <div class="options" style="--cols:${cols}">${options}</div>
     </div>`;
   placeBubbleTip();
+  fitOptionTexts();
 }
+
+// Words in the answer boxes: when one is too long for its box, all of them get a smaller font
+// (the same size in every box), so no word sticks out
+function fitOptionTexts() {
+  const btns = [...$app.querySelectorAll('.option.text')];
+  if (!btns.length) return;
+  btns.forEach(b => { b.style.fontSize = ''; });
+  let scale = 1;
+  btns.forEach(b => {
+    const txt = b.querySelector('.ot');
+    if (!txt) return;
+    const cs = getComputedStyle(b);
+    const room = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 12;
+    const w = txt.getBoundingClientRect().width;
+    if (w > room && room > 0) scale = Math.min(scale, room / w);
+  });
+  if (scale < 1) {
+    const size = parseFloat(getComputedStyle(btns[0]).fontSize) * scale;
+    btns.forEach(b => { b.style.fontSize = `${size}px`; });
+  }
+}
+if (document.fonts) document.fonts.ready.then(() => fitOptionTexts()); // (once the letters' font is in)
 
 // The questions of a step sit in a rounded box under the step dots; its little
 // tip points up at the current step's dot.
@@ -2411,14 +2923,21 @@ function refitTrace() {
   stopDemo();
   trace.demo = sizeCanvas(wrap.querySelector('.trace-demo')).ctx;
   const ink = sizeCanvas(wrap.querySelector('.trace-canvas')).ctx; // (resizing resets the pen: set it again)
+  if (trace.zip) {
+    trace.zip.ctx = ink;
+    trace.zipLengths = strokeLengths(layout.strokes);
+    redrawZip();
+    if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3 && !trace.introPending) playDemo();
+    return;
+  }
   ink.lineCap = 'round';
   ink.lineJoin = 'round';
   ink.lineWidth = layout.width * TRACE_INK;
   ink.strokeStyle = ink.fillStyle = cssVar('--accent') || '#1E4FB5';
-  if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3) playDemo();
+  if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3 && !trace.introPending) playDemo();
 }
 let refitTimer = 0;
-const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); fitPairScreen(); }, 150); };
+const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); fitPairScreen(); fitOptionTexts(); }, 150); };
 
 /* The pairing games must fit on the screen without scrolling (the phone's own bars stay visible,
    so some phones have little height). When they do not fit, first the space above the sound
@@ -2577,7 +3096,17 @@ function playPairDemo() {
   layer.classList.add('show');
 
   // timeline (ms): appear on the first card, tap it, move, tap the partner, show green, hold
-  const TAP1 = 500, MOVE_END = 1600, TAP2 = 1900, END = 3100;
+  const TAP1 = 800, MOVE_END = 2100, TAP2 = 2500, END = 3800;
+  // the hand at each tap: up in the air (big), pressing down onto the card (small), up again (big)
+  const UP = 1.3, DOWN = 0.78;
+  const smooth = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+  const tapDepth = (t, at) => { // 0 = in the air, 1 = pressed on the card
+    const d = t - at;
+    if (d < -320 || d > 420) return 0;
+    if (d < -80) return smooth((d + 320) / 240);   // going down
+    if (d < 120) return 1;                          // pressing
+    return 1 - smooth((d - 120) / 300);             // lifting up
+  };
   const start = performance.now();
   function frame(now) {
     if (pairDemoId !== id) return;
@@ -2589,9 +3118,11 @@ function playPairDemo() {
       x = x1 + (x2 - x1) * ease;
       y = y1 + (y2 - y1) * ease;
     }
-    // a little "press" at each tap
-    const pressed = (t > TAP1 - 120 && t < TAP1 + 80) || (t > TAP2 - 120 && t < TAP2 + 80);
-    finger.style.transform = `translate(${x}px, ${y}px) scale(${pressed ? 0.85 : 1})`;
+    // pressing: the hand gets smaller and comes down onto the card; lifting: bigger and up again
+    const depth = Math.max(tapDepth(t, TAP1), tapDepth(t, TAP2));
+    const scale = UP + (DOWN - UP) * depth;
+    const lift = (1 - depth) * 14; // px above the card while in the air
+    finger.style.transform = `translate(${x}px, ${y - lift}px) scale(${scale.toFixed(3)})`;
     from.classList.toggle('demo', t >= TAP1 && t < TAP2);         // first card selected
     from.classList.toggle('demo-ok', t >= TAP2);                  // then both green
     to.classList.toggle('demo-ok', t >= TAP2);
@@ -2674,8 +3205,7 @@ function pick(value, button) {
     const firstValue = `${p.sel.side}:${first.lower}`;
     if (!p.missed.includes(first)) p.missed.push(first); // counts as a mistake of this game
     p.sel = null;
-    soundWrong();
-    playLetter(first, 0.45); // say the letter they were matching again
+    soundWrong(); // (the letter just tapped has been said: playLetter above)
     renderPair();
     markWrongPair([firstValue, value]);
   }
@@ -2799,17 +3329,21 @@ function renderRead() {
   const tiles = (list, withPictures) => list.map(t => {
     const pic = withPictures && pictures[t];
     // under the syllable or word, the letters it is made of: nu → n + u
-    const parts = presentParts(t).map(p => `<span class="p">${markLevelLetter(p, true)}</span>`).join('<i>+</i>');
-    return `<button class="read-btn${pic ? ' with-pic' : ''}" data-action="readItem" data-value="${t}">${pic ? pictureHTML(pic) : ''}<span class="txt"><span class="w">${markLevelLetter(t, true)}</span><span class="parts">${parts}</span></span><span class="corner">${icon('volume')}</span></button>`;
+    // only short letters (m, a, n…: nothing reaching up, no capitals or accents): a lower blue box
+    const low = x => /^[acemnorsuvwxz]+$/.test(x) ? ' low' : '';
+    const parts = presentParts(t).map(p => `<span class="p${low(p)}">${markLevelLetter(p, true)}</span>`).join('<i>+</i>');
+    return `<button class="read-btn${pic ? ' with-pic' : ''}" data-action="readItem" data-value="${t}">${pic ? `<span class="pic-box">${pictureHTML(pic)}</span>` : ''}<span class="txt"><span class="w${low(t)}">${markLevelLetter(t, true)}</span><span class="parts">${parts}</span></span>${pic ? '<span class="pic-twin"></span>' : ''}</button>`;
   }).join('');
   $app.innerHTML = `
     ${levelTopBar()}
     <div class="page">
       <div class="read-list">${tiles(level.syllables)}${tiles(level.words, true)}</div>
       <div class="nav-row">
-        <button class="nav-btn primary" data-action="nextStep" aria-label="${T.next}">${icon('right')}</button>
+        <button class="listen-btn again-btn" data-action="readAgain" aria-label="${T.listen}">${icon('volume')}</button>
+        <button class="nav-btn primary${nextLocked() ? ' wait" disabled' : '"'} data-action="nextStep" aria-label="${T.next}">${longArrow()}</button>
       </div>
     </div>`;
+  watchNextLock();
 }
 
 // Presents one syllable or word: each part's sound, then the whole – s… u… su, or Ma… nu… Manu.
@@ -2860,9 +3394,11 @@ async function readAllAloud(withIntro = false) {
   stopSound();
   clearPresentation();
   const token = playToken;
-  const here = lesson;
+  readAllToken = token; // (while it reads, tapping a syllable or word does nothing)
+  const here = lesson, key = heardKey();
   const level = LEVEL_DATA[lesson.level];
   holdSound(token);
+  if (withIntro) rippleSound($app.querySelector('.again-btn')); // the 🔊 circle sends out its waves
   await pause(300);
   const still = () => token === playToken && lesson === here && stepName() === 'read';
   if (withIntro) {
@@ -2876,7 +3412,9 @@ async function readAllAloud(withIntro = false) {
     if (token !== playToken) break;
     await pause(600);
   }
+  if (readAllToken === token) readAllToken = -1;
   releaseSound(token);
+  unlockNext(here, key);
 }
 
 // A word picture: an emoji, or an image file (e.g. 'pictures/mai.svg').
@@ -2925,6 +3463,9 @@ function lastDoneLevel() {
   for (let i = LEVEL_DATA.length - 1; i >= 0; i--) if (isDone(i)) return i;
   return -1;
 }
+// Exersează opens once a level with a letter other than A and M is passed
+const practiceOpen = () => lastDoneLevel() >= 0
+  && lettersUpTo(lastDoneLevel()).some(l => !['a', 'm'].includes(l.lower));
 
 function startPractice() {
   const base = lastDoneLevel();
@@ -2962,10 +3503,7 @@ function startPractice() {
 }
 
 function renderPractice(entering) {
-  if (lastDoneLevel() < 0) {
-    toast(T.practiceLocked);
-    return navigate('/', { replace: true });
-  }
+  if (!practiceOpen()) return navigate('/', { replace: true });
   if (!lesson || !lesson.practice || entering) startPractice();
   const name = stepName();
   if (name === 'trace') renderTrace();
@@ -3494,6 +4032,7 @@ function renderSettings() {
         <h2>${T.levels}</h2>
         <p>${T.levelsHelp(doneCount(), LEVEL_DATA.length)}</p>
         <div class="switch-row"><span>${T.unlockAll}</span><button class="switch${settings.unlockAll ? ' on' : ''}" data-action="toggleUnlock" role="switch" aria-checked="${settings.unlockAll}" aria-label="${T.unlockAll}"></button></div>
+        <div class="switch-row"><span>${T.traceZip}</span><button class="switch${zipMode() ? ' on' : ''}" data-action="toggleZip" role="switch" aria-checked="${zipMode()}" aria-label="${T.traceZip}"></button></div>
         <div class="switch-row"><span>${T.testMode}</span><button class="switch${settings.testMode ? ' on' : ''}" data-action="toggleTest" role="switch" aria-checked="${settings.testMode}" aria-label="${T.testMode}"></button></div>
         <h3>${T.levelView}</h3>
         <div class="theme-row">
@@ -3828,8 +4367,9 @@ const actions = {
     startLesson(i);
     navigate('/level/' + i);
   },
-  playShown: () => playLetter(LEVEL_DATA[lesson.level].letters[lesson.pos]),
+  playShown: () => { jumpLetter(); playLetter(LEVEL_DATA[lesson.level].letters[lesson.pos]); },
   playLearnWord: () => playText(LEVEL_DATA[lesson.level].letters[lesson.pos].word),
+  learnAgain: () => learnAloud(LEVEL_DATA[lesson.level].letters[lesson.pos]), // the whole introduction again
   learnPrev() {
     lesson.pos--;
     renderLearn();
@@ -3851,7 +4391,7 @@ const actions = {
   traceDemo() {
     clearInk();
     traceResult('');
-    playVoice('trace');
+    playVoice(traceVoice());
     playDemo();
   },
   pairVoice: () => { speakInstruction('pair'); const t = playToken; setTimeout(() => { if (t === playToken && lesson && stepName() === 'pair') playPairDemo(); }, 700); },
@@ -3866,6 +4406,7 @@ const actions = {
   readItem: value => presentOne(value), // s… u… su
   wordItem: value => sayOneWord(value),
   readAll: () => readAllAloud(),
+  readAgain: () => readAllAloud(true), // the whole reading page again, with its introduction
   nextStep: () => nextStep(),
   retry() {
     if (lesson.practice) { // a new practice round, with new questions
@@ -3895,6 +4436,11 @@ const actions = {
     renderSettings();
     updateMusic(); // (inside the tap: the music may start)
     if (settings.bgMusic) setTimeout(saveMusicCopy, 4000);
+  },
+  toggleZip() {
+    settings.traceZip = !zipMode();
+    saveSettings();
+    renderSettings();
   },
   toggleTest() {
     settings.testMode = !settings.testMode;
@@ -3935,28 +4481,64 @@ function silence() {
   stopSound();
   clearPresentation();
   stopPairDemo();
+  clearWordLights();
+  showWordCards(); // letter page: cards still waiting to fly in appear at once
   $app.querySelectorAll('.listen-btn.ripple').forEach(b => b.classList.remove('ripple'));
 }
 
 // Buttons that only play a sound: they can't be pressed again while a sound is playing.
 const SOUND_ACTIONS = new Set(['listen', 'pairVoice', 'matchVoice', 'readAll', 'readItem',
-  'playLetter', 'playExample', 'playShown', 'playLearnWord']);
+  'playLetter', 'playExample', 'playShown', 'playLearnWord', 'wordItem', 'learnAgain', 'readAgain']);
+
+// On the letter page: a tap on another word (or the letter) while one is being said stops it and
+// says the new one after a short pause; a tap on the same one only stops it.
+const SWITCH_ACTIONS = new Set(['wordItem', 'playShown']);
+const SWITCH_PAUSE = 300; // ms
+let soundTap = null;      // the button whose sound is playing now, and that sound's token
+let soundStoppedAt = 0;   // when a tap last stopped a sound
+let introToken = -1;      // the letter page's introduction while it plays: the letter and words can't stop it
+let readAllToken = -1;    // the reading page read out loud: tapping a syllable or word can't stop it
+const INTRO_LOCKED = new Set(['playShown', 'wordItem']);
 
 $app.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const fn = actions[el.dataset.action];
   if (SOUND_ACTIONS.has(el.dataset.action)) {
+    // letter page: while the introduction plays, tapping the letter or a word does nothing
+    // (only the 🔊 circle can stop it)
+    if (INTRO_LOCKED.has(el.dataset.action) && introToken === playToken && soundPlaying()) return;
+    // reading page: while everything is read out loud, tapping a syllable or word does nothing
+    // (only the 🔊 circle can stop it)
+    if (el.dataset.action === 'readItem' && readAllToken === playToken) return;
     if (soundPlaying()) {
+      const other = soundTap && soundTap.token === playToken && soundTap.el !== el
+        && SWITCH_ACTIONS.has(el.dataset.action) && SWITCH_ACTIONS.has(soundTap.el.dataset.action);
       // pressed while a sound plays: stop it; it can start again half a second later
       silence();
-      lastSoundPress = performance.now();
+      lastSoundPress = soundStoppedAt = performance.now();
+      soundTap = null;
+      if (other) {
+        const token = playToken;
+        setTimeout(() => {
+          if (token !== playToken || !el.isConnected) return; // something else happened meanwhile
+          lastSoundPress = performance.now();
+          fn(el.dataset.value, el);
+          soundTap = { el, token: playToken };
+        }, SWITCH_PAUSE);
+      }
       return;
     }
-    if (soundTooSoon()) return;
+    // letter page: once a word has been said to the end, another one can be tapped right away;
+    // only after a tap that stopped a sound is there the half-second wait
+    const tooSoon = SWITCH_ACTIONS.has(el.dataset.action)
+      ? performance.now() < soundStoppedAt + SOUND_GAP
+      : soundTooSoon();
+    if (tooSoon) return;
     lastSoundPress = performance.now();
   }
   if (fn) fn(el.dataset.value, el);
+  if (SOUND_ACTIONS.has(el.dataset.action)) soundTap = { el, token: playToken };
 });
 
 /* ---------- Start ---------- */

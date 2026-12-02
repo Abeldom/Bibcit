@@ -2,16 +2,19 @@
 
 /* Capital I (and Î) as a single straight line: Andika draws it with cross-bars, so for these
    letters a plain sans font of the device is used instead. The same for the small a (and ă, â):
-   Andika draws the round school "ɑ"; the learner should know the printed a seen everywhere. */
+   Andika draws the round school "ɑ"; the learner should know the printed a seen everywhere.
+   The a's come from Noto Sans and the I's from Open Sans (both loaded in index.html with only these
+   letters inside: Noto Sans's own I has bars), which works on every phone; PlainI (a font already
+   on the device) is only the fallback when offline. */
 @font-face {
   font-family: 'PlainI';
-  src: local('Roboto'), local('Roboto-Regular'), local('Noto Sans'), local('Arial'), local('Helvetica'), local('Segoe UI');
+  src: local('Roboto'), local('Roboto-Regular'), local('Arial'), local('Helvetica'), local('Segoe UI');
   font-weight: 400;
   unicode-range: U+0049, U+00CE, U+0061, U+0103, U+00E2;   /* I, Î, a, ă, â */
 }
 @font-face {
   font-family: 'PlainI';
-  src: local('Roboto Bold'), local('Roboto-Bold'), local('Noto Sans Bold'), local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Bold'), local('Segoe UI Bold');
+  src: local('Roboto Bold'), local('Roboto-Bold'), local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Bold'), local('Segoe UI Bold');
   font-weight: 700;
   unicode-range: U+0049, U+00CE, U+0061, U+0103, U+00E2;   /* I, Î, a, ă, â */
 }
@@ -89,7 +92,7 @@ html { scrollbar-gutter: stable; }
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family: 'PlainI', 'Andika', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Noto Sans', 'Open Sans', 'PlainI', 'Andika', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 20px;
   /* never join letters (fl, fi...): each letter must stay separate for a new reader */
   font-variant-ligatures: none;
@@ -184,7 +187,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   box-shadow: var(--shadow);
   text-align: left;
 }
-.home-card:active { transform: scale(.98); }
+.home-card:active:not(:disabled) { transform: scale(.98); }
 .home-card .art {
   flex: 1;
   display: flex;
@@ -254,6 +257,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .title-icon { display: inline-flex; vertical-align: middle; }
 .title-icon .icon { width: 32px; height: 32px; }
 .practice-card.locked { opacity: .45; }
+.practice-card.locked .icon { width: 2.4rem; height: 2.4rem; color: var(--muted); }
 
 /* ---------- alphabet overview ---------- */
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -335,10 +339,16 @@ mark { background: none; color: var(--mark); }
   place-items: center;
 }
 .nav-btn .icon { width: 44px; height: 44px; stroke-width: 2.8; }
+.nav-btn .icon.long { width: 56px; height: 40px; stroke-width: 3.2; }   /* → as long as on the "next level" button */
 .nav-btn.primary { flex: 3; background: var(--accent); color: var(--accent-ink); }
 .nav-btn.primary.finish { background: var(--good); color: #fff; }
-.nav-btn.primary.finish:disabled { background: var(--line); color: var(--muted); opacity: 1; box-shadow: none; }
+.nav-btn.primary.finish:disabled, .nav-btn.primary.wait:disabled { background: var(--line); color: var(--muted); opacity: 1; box-shadow: none; }
 .nav-btn:disabled { opacity: .3; }
+/* letter and reading pages: the whole introduction again, in a small copy of the exercises' blue
+   🔊 circle (same colours, same waves when it plays) */
+.listen-btn.again-btn { width: 80px; height: 80px; margin: 0; flex: none; align-self: center; }
+.listen-btn.again-btn .icon { width: 40px; height: 40px; }
+@media (max-height: 700px) { .learn-page .listen-btn.again-btn { width: 68px; height: 68px; } }   /* as tall as the → button there */
 .nav-btn:active:not(:disabled) { transform: scale(.97); }
 
 /* ---------- levels, the list view: one row per letter – its box, and its sublevels to the right ---------- */
@@ -702,6 +712,7 @@ mark { background: none; color: var(--mark); }
 }
 .options[style*="--cols:3"] .option { font-size: 3.4rem; aspect-ratio: 1.05; }
 .option.text { font-size: clamp(1.8rem, 10vw, 3rem); }
+.option.text .ot { display: inline-block; white-space: nowrap; } /* one line; fitOptionTexts makes it smaller when too long */
 .options[style*="--cols:3"] .option.text { font-size: clamp(1.5rem, 7vw, 2.4rem); }
 .option:active:not(:disabled) { transform: scale(.96); }
 .option { transition: background .35s ease, color .35s ease, opacity .35s ease; }
@@ -771,12 +782,15 @@ mark { background: none; color: var(--mark); }
 .section { margin: 4px 0 0; font-size: 1.1rem; color: var(--muted); }
 .read-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 /* the reading step: syllables and words in one column, one card under the other */
-.read-list { display: flex; flex-direction: column; gap: 12px; }
+.read-list { display: flex; flex-direction: column; gap: 12px; margin-top: 48px; } /* (some room below the task circles) */
 .read-list .read-btn { min-height: 120px; }
 .read-btn .txt { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 /* with a picture: the picture on the left, the word next to it (keeps the cards low) */
-.read-list .read-btn.with-pic { flex-direction: row; gap: 18px; padding: 10px 44px 10px 14px; }
-.read-list .read-btn.with-pic .txt { flex: 1; }
+.read-list .read-btn.with-pic { flex-direction: row; gap: 10px; padding: 10px 14px; }
+.read-list .read-btn.with-pic .txt { flex: 0 1 auto; }
+/* the word stays in the middle of the card; the picture sits in the middle of the free space on its
+   left (an empty twin box on the right keeps both sides the same width) */
+.read-list .read-btn.with-pic .pic-box, .read-list .read-btn.with-pic .pic-twin { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; align-items: center; }
 .read-list .read-btn .pic { font-size: clamp(3rem, 15vw, 4rem); }
 .read-list .read-btn .pic-img { width: clamp(90px, 28vw, 120px); height: clamp(90px, 28vw, 120px); }
 .read-btn {
@@ -793,10 +807,12 @@ mark { background: none; color: var(--mark); }
 .read-btn .parts { font-size: clamp(1.1rem, 5.5vw, 1.5rem); color: var(--muted); white-space: nowrap; }
 .read-btn .parts i { font-style: normal; margin: 0 .3em; opacity: .7; }
 /* while a letter is said, it lights up; then the whole word does */
-.read-btn .parts .p { display: inline-block; padding: 0 .15em; border-radius: 6px; transition: transform .12s, background .12s; }
+.read-btn .parts .p { display: inline-flex; align-items: center; height: 1.15em; line-height: 1; vertical-align: middle; padding: 0 .15em; border-radius: 6px; transition: transform .12s, background .12s; }
 .read-btn:not(.playing) .p, .read-btn:not(.playing) .w { transition: none; } /* restart: switch off at once */
 .read-btn .parts .p.on { background: var(--lit); transform: scale(1.5); }
-.read-btn .w { display: inline-block; }
+.read-btn .w { display: inline-flex; align-items: center; height: 1.15em; line-height: 1; }   /* the blue box fits closely around the word */
+/* words and parts of only short letters (mama, ma): a lower box, the letters in its middle */
+.read-btn .w.low, .read-btn .parts .p.low { height: .9em; padding-bottom: .26em; }
 /* the whole syllable or word: the big word above gets the blue background */
 .read-btn .w { padding: 0 .2em; border-radius: 12px; transition: background .2s, transform .25s ease; }
 .read-btn.whole .w { background: var(--lit); transform: scale(1.2); } /* the whole syllable/word: blue and bigger */
@@ -1215,14 +1231,9 @@ html, body { overflow-x: hidden; }
 .to-top .icon { width: 30px; height: 30px; stroke-width: 3; }
 
 /* "Which letter does it start with?": the picture is the sound button (tap it to hear the word again) */
-.listen-btn.word-card { background: var(--card); color: var(--ink); border-radius: 28px; width: 190px; height: 170px; }
+.listen-btn.word-card { background: var(--card); color: var(--ink); border-radius: 28px; width: 190px; height: 170px; padding: 0; } /* (not the letter page's word-card padding: centred) */
 .listen-btn.word-card .pic { font-size: 6.2rem; line-height: 1; pointer-events: none; }
 .listen-btn.word-card .pic-img { width: 160px; height: 140px; object-fit: contain; border-radius: 12px; pointer-events: none; }
-.listen-btn.word-card .ear {
-  position: absolute; right: -10px; bottom: -10px; width: 48px; height: 48px; border-radius: 50%;
-  background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; box-shadow: var(--shadow);
-}
-.listen-btn.word-card .ear .icon { width: 26px; height: 26px; }
 .listen-btn.word-card.ripple::before, .listen-btn.word-card.ripple::after { border-radius: 28px; }
 
 /* Recording page: what is still to record comes first */
@@ -1272,20 +1283,71 @@ html, body { overflow-x: hidden; }
 img.emo { display: inline-block; width: 1em; height: 1em; vertical-align: -0.12em; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 
 /* the letter's page with its words: a smaller letter, then 2 × 2 word cards */
-.big-letter.with-words { flex: 1; min-height: 120px; font-size: clamp(4.5rem, 30vw, 8.5rem); padding: 8px 0; }
+.big-letter.with-words { flex: 1; min-height: 120px; font-size: clamp(5.4rem, 36vw, 10.2rem); padding: 8px 0; }
 .learn-words { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.learn-word { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 6px; min-height: 96px; border: 3px solid transparent; transition: background .2s, border-color .2s; }
-.learn-word .pic { font-size: 2.6rem; line-height: 1; }
-.learn-word .pic-img { width: 72px; height: 52px; object-fit: contain; pointer-events: none; }
-.learn-word .w { font-size: 1.5rem; font-weight: 700; white-space: nowrap; }
+.learn-word { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 6px; min-height: 116px; border: 3px solid transparent; transition: background .2s, border-color .2s; }
+.learn-word .pic { font-size: 3.4rem; line-height: 1; }
+.learn-word .pic-img { width: 94px; height: 68px; object-fit: contain; pointer-events: none; }
+.learn-word .w { font-size: 1.85rem; font-weight: 700; white-space: nowrap; }
 .learn-word.playing { border-color: var(--accent); background: var(--accent-soft); }
+/* the word being said: blue background and frame only (no zoom) */
+.learn-word { position: relative; transition: background .2s, border-color .2s, transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.learn-word .pic, .learn-word .pic-img { transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+/* the big letter jumps while its sound is said */
+.big-letter .glyphs.jump { animation: letter-jump .7s cubic-bezier(.3, .7, .4, 1); }
+@keyframes letter-jump {
+  0% { transform: translateY(0) scale(1); }
+  15% { transform: translateY(0) scale(1.06, .92); }
+  45% { transform: translateY(-22%) scale(.97, 1.05); }
+  75% { transform: translateY(0) scale(1.04, .95); }
+  100% { transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .big-letter .glyphs.jump { animation: none; } .learn-word.playing, .learn-word.playing .pic, .learn-word.playing .pic-img { transform: none; } }
 /* short screens: everything a little closer, so the page fits without scrolling */
 @media (max-height: 700px) {
   .page.learn-page { gap: 10px; }
   .big-letter.with-words { min-height: 96px; }
-  .learn-word { min-height: 80px; padding: 6px; gap: 2px; }
-  .learn-word .pic { font-size: 2.2rem; }
-  .learn-word .pic-img { height: 44px; }
-  .learn-word .w { font-size: 1.35rem; }
+  .learn-word { min-height: 96px; padding: 6px; gap: 2px; }
+  .learn-word .pic { font-size: 2.8rem; }
+  .learn-word .pic-img { height: 56px; }
+  .learn-word .w { font-size: 1.6rem; }
   .learn-page .nav-btn { height: 68px; }
 }
+
+/* ---------- Exersează: everything fits on one phone screen, no scrolling ----------
+   The sound button, the answer cards and the tracing box shrink with the screen's height. */
+#app.practice-fit .listen-btn { width: min(170px, 21dvh); height: min(170px, 21dvh); margin: min(48px, 4dvh) auto min(28px, 3dvh); }
+#app.practice-fit .listen-btn .icon { width: 49%; height: 49%; }
+#app.practice-fit .option { aspect-ratio: auto; height: clamp(64px, 15dvh, 130px); }
+#app.practice-fit .options { gap: min(14px, 2dvh); }
+#app.practice-fit .trace-wrap { min-height: 0; }
+
+/* test mode: the tracing rules measured live, in the top left corner of the drawing box */
+.trace-stats { position: absolute; top: 8px; left: 10px; z-index: 3; pointer-events: none;
+  font: 700 .8rem/1.35 system-ui, sans-serif; color: var(--muted); }
+.trace-stats .ok { color: var(--good); }
+.trace-stats .no { color: var(--bad); }
+
+/* letter page (⭐ levels): the word cards wait hidden and fly in one by one, each just before its
+   word is said (left column from the left, right column from the right) */
+.learn-word.hidden-card { opacity: 0; pointer-events: none; }
+.learn-word.fly-now { animation: word-fly-left .55s cubic-bezier(.2, .9, .3, 1.15) backwards; }
+.learn-word.fly-now:nth-child(even) { animation-name: word-fly-right; }
+@keyframes word-fly-left { from { transform: translateX(-110vw) rotate(-12deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+@keyframes word-fly-right { from { transform: translateX(110vw) rotate(12deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .learn-word.fly-now { animation: none; } }
+
+/* very short screens (e.g. 320×568): the letter page a little tighter, so it still fits */
+@media (max-height: 600px) {
+  .big-letter.with-words { min-height: 0; font-size: clamp(4.5rem, 32vw, 8.5rem); padding: 0; }
+  .learn-word { min-height: 86px; }
+  .learn-word .pic { font-size: 2.5rem; }
+  .learn-word .pic-img { height: 48px; }
+  .learn-word .w { font-size: 1.5rem; }
+}
+
+/* the very first letter page (A): the arrow on the → button nudges to the right while
+   "Apasă pe săgeată…" is said (the button itself stays still) */
+.nav-btn.primary.beckon .icon { animation: beckon-arrow 1.2s ease-in-out 4; }
+@keyframes beckon-arrow { 0%, 100% { transform: translateX(0) scale(1); } 50% { transform: translateX(10px) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .nav-btn.primary.beckon .icon { animation: none; } }
