@@ -67,39 +67,47 @@ const LETTERS = [
 //               after the level's own letter, e.g. 'a' (big and small)
 //   syllables : NEW syllables to read and hear (only letters learned so far)
 //   words     : NEW short words to read and hear (only letters learned so far)
+//   explain   : (optional) an explanation page in the level: 'caps' (why there are capital and
+//               small letters; after the letter page) or 'syllables' (what syllables are; before
+//               the reading page)
+//   example   : (optional) a line of words to read, shown under the cards on the reading page;
+//               they are read out one after the other and the word being said lights up,
+//               e.g. 'ma mama am am ma ma'
 // At most 2 new syllables and words together per level.
 // Leave syllables / words empty ([]) when there are none.
 
 const LEVELS = [
   // letter order: a, m, i, n, d, e, r, u
-  { letters: 'a', stars: 1, find: 6, syllables: [],                words: [] },  // one letter alone: nothing to combine yet
+  { letters: 'a', stars: 1, find: 6, syllables: [],                words: [], explain: 'caps' },  // one letter alone: nothing to combine yet
 
-  { letters: 'm', stars: 1, find: 6, quiz: 2, trace: 'a', syllables: ['ma'],   words: ['mama'] },
-  { letters: 'm', stars: 2, find: 6, quiz: 4, trace: 'a', syllables: ['am'],   words: [] },
+  { letters: 'm', stars: 1, find: 6, quiz: 2, trace: 'a', syllables: ['ma'],   words: ['mama'], explain: 'syllables',
+    example: 'ma mama ma ma mama ma' },  // (only ma and mama: am comes in ⭐⭐)
+  { letters: 'm', stars: 2, find: 6, quiz: 4, trace: 'a', syllables: ['am'],   words: [],
+    example: 'ma mama am am ma ma' },
 
-  { letters: 'i', stars: 1, syllables: ['mi'],                     words: [] },
-  { letters: 'i', stars: 2, syllables: ['ia'],                     words: [] },
-  { letters: 'i', stars: 3, syllables: ['ai'],                     words: ['Mai'] },
+  { letters: 'i', stars: 1, syllables: ['mi'],                     words: [], example: 'mi ma mi mama am mi' },
+  { letters: 'i', stars: 2, syllables: ['ia'],                     words: [], example: 'ia mi ia ma ia mama' },
+  { letters: 'i', stars: 3, syllables: ['ai'],                     words: ['Mai'], example: 'ai Mai ai ia Mai ai' },
 
-  { letters: 'n', stars: 1, syllables: ['ni'],                     words: ['an'] },  // an = year (with a picture)
-  { letters: 'n', stars: 2, syllables: [],                         words: ['Ana', 'ani'] },
-  { letters: 'n', stars: 3, syllables: [],                         words: ['inimă'] },  // ă is shown, not taught yet
+  { letters: 'n', stars: 1, syllables: ['ni'],                     words: ['an'], example: 'an ni an mama ni an' },  // an = year (with a picture)
+  { letters: 'n', stars: 2, syllables: [],                         words: ['Ana', 'ani'], example: 'Ana ani Ana an ani Ana' },
+  { letters: 'n', stars: 3, syllables: [],                         words: ['inimă'], example: 'inimă Ana inimă mama inimă ani' },  // ă is shown, not taught yet
 
-  { letters: 'd', stars: 1, syllables: ['da', 'di'],               words: [] },
-  { letters: 'd', stars: 2, syllables: [],                         words: ['dai', 'iad'] },
-  { letters: 'd', stars: 3, syllables: [],                         words: ['Nadia'] },
+  { letters: 'd', stars: 1, syllables: ['da', 'di'],               words: [], example: 'da di da ma di da' },
+  { letters: 'd', stars: 2, syllables: [],                         words: ['dai', 'iad'], example: 'dai iad dai da iad dai' },
+  { letters: 'd', stars: 3, syllables: [],                         words: ['Nadia'], example: 'Nadia dai Nadia Ana Nadia da' },
 
-  { letters: 'e', stars: 1, syllables: ['me', 'ne'],               words: [] },
-  { letters: 'e', stars: 2, syllables: [],                         words: ['ea', 'mea'] },  // ea = she (with a picture)
-  { letters: 'e', stars: 3, syllables: [],                         words: ['mine', 'Ema'] },
+  { letters: 'e', stars: 1, syllables: ['me', 'ne'],               words: [], example: 'me ne me ma ne me' },
+  { letters: 'e', stars: 2, syllables: [],                         words: ['ea', 'mea'], example: 'ea mea ea mama mea ea' },  // ea = she (with a picture)
+  { letters: 'e', stars: 3, syllables: [],                         words: ['mine', 'Ema'], example: 'Ema mine Ema mea mine Ema' },
 
-  { letters: 'r', stars: 1, syllables: ['ri', 're'],               words: [] },
-  { letters: 'r', stars: 2, syllables: [],                         words: ['rar', 'are'] },
-  { letters: 'r', stars: 3, syllables: [],                         words: ['Maria', 'marinar'] },
+  { letters: 'r', stars: 1, syllables: ['ri', 're'],               words: [], example: 're ri re ma ri re' },
+  { letters: 'r', stars: 2, syllables: [],                         words: ['rar', 'are'], example: 'are rar are Ana are rar' },
+  { letters: 'r', stars: 3, syllables: [],                         words: ['Maria', 'marinar'], example: 'Maria marinar Maria are marinar Maria' },
 
-  { letters: 'u', stars: 1, syllables: ['nu'],                     words: ['unu'] },
-  { letters: 'u', stars: 2, syllables: [],                         words: ['aur', 'nume'] },
-  { letters: 'u', stars: 3, syllables: [],                         words: ['numai', 'Manu'] },
+  { letters: 'u', stars: 1, syllables: ['nu'],                     words: ['unu'], example: 'nu unu nu ma unu nu' },
+  { letters: 'u', stars: 2, syllables: [],                         words: ['aur', 'nume'], example: 'aur nume aur mama nume aur' },
+  { letters: 'u', stars: 3, syllables: [],                         words: ['numai', 'Manu'], example: 'Manu numai Manu are numai Manu' },
 ];
 
 // Letters that look alike (small letters). In "find the letter by sound", when one of them is

@@ -90,6 +90,8 @@ const T = {
   ovLearnPage: n => `pagină de învățare (${n} ${n === 1 ? 'nouă' : 'noi'}), nu se punctează`,
   ovPairs: n => `${n} perechi, o singură sarcină`,
   ovRead: 'Ascultă silabe și cuvinte noi',
+  ovExplain: { caps: 'De ce litere mari și mici', syllables: 'Ce sunt silabele' },
+  ovLearnPage0: 'pagină de explicație, nu se punctează',
   ovQuiz: 'Găsește silaba / cuvântul',
   ovChoices: n => `${n} variante`,
   ovAllSoFar: 'din tot ce s-a învățat',
@@ -257,6 +259,8 @@ const LEVEL_DATA = LEVELS.map(level => {
     syllables,
     words,
     items: [...new Set([...syllables, ...words])],
+    explain: level.explain || '',
+    example: String(level.example || '').split(/\s+/).filter(Boolean).map(fixCedilla),
     stars: Math.min(3, Math.max(1, level.stars || (level.practice ? 2 : 1))),
     find: level.find,
     choices: level.choices,
@@ -571,14 +575,32 @@ const VOICE = {
   match: { key: 'V_match', text: 'Formează perechi din imagini și cuvinte.' },
   find: { key: 'V_find', text: 'Ascultă și apasă pe litera pe care o auzi.' },
   initial: { key: 'V_initial', text: 'Ascultă cuvântul. Cu ce literă începe?' },
+  readquiz: { key: 'V_readquiz', text: 'Ascultă și apasă pe silaba sau pe cuvântul pe care îl auzi.' }, // M ⭐ and M ⭐⭐
   // short versions for ⭐⭐ and ⭐⭐⭐ levels (the learner knows the tasks by then)
   writeLetter: { key: 'V_writeLetter', text: 'Scriem litera' }, // then the letter's sound, at every letter of the drawing task
   findShort: { key: 'V_find3', text: 'Găsește litera.' },
   initialShort: { key: 'V_initial3', text: 'Cu ce literă începe?' },
   pairShort: { key: 'V_pair3', text: 'Formează perechi.' },
+  readquizShort: { key: 'V_readquiz3', text: 'Găsește ce auzi.' }, // after the M levels, and in Exersează
   practice: { key: 'V_practice', text: 'Exersează.' },  // said when Exersează starts
   intro: { key: 'V_intro', text: 'Acum învățăm litera' }, // said (not written) before the letter, at the start of every level
   words: { key: 'V_words', text: 'Cuvinte care încep cu litera' }, // then the letter's sound, "sunt", then the words
+  // explanation pages (explain in letters.js)
+  caps1: { key: 'V_caps1a', text: 'Fiecare literă are două forme:' },
+  caps1big: { key: 'V_caps1b', text: 'o literă mare' },     // the big A lights up
+  caps1small: { key: 'V_caps1c', text: 'și o literă mică.' }, // the small a lights up
+  // (each sentence is followed by its examples, which light up while they are said)
+  // (new keys: the old recordings V_caps2 / V_caps3 were of the longer sentences)
+  caps2: { key: 'V_caps2b', text: 'Litera mare o scriem la începutul numelor, de exemplu:' },
+  caps4: { key: 'V_caps4', text: 'Și la începutul propoziției, de exemplu:' },
+  caps3: { key: 'V_caps3b', text: 'În rest, scriem cu litera mică, de exemplu:' },
+  exAdi: { key: 'V_exAdi', text: 'Adi' },          // examples on the capital letters page
+  exSentence: { key: 'V_exSentence', text: 'Ana are mere.' },
+  exAvion: { key: 'V_exAvion', text: 'avion' },
+  exAlbina: { key: 'V_exAlbina', text: 'albină' },
+  syl1: { key: 'V_syl1', text: 'Literele se unesc și formează silabe.' },
+  syl2: { key: 'V_syl2', text: 'Din silabe se formează cuvinte.' },
+  readExample: { key: 'V_readExample', text: 'Uită-te la acest exemplu de citire.' }, // before the example line
   reading: { key: 'V_reading', text: 'Acum citim silabe și cuvinte noi cu litera' }, // then the letter's sound, at the start of the reading step
   sunt: { key: 'V_sunt', text: 'sunt' }, // after "Cuvinte care încep cu litera" and the letter: "…, sunt"
   pressNext: { key: 'V_pressNext', text: 'Apasă pe săgeată ca să mergi mai departe.' }, // the very first letter page (A), at the end
@@ -738,7 +760,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 249;
+const APP_VERSION = 276;
 // the drawing instruction that fits what is on the screen: the hand to pull, or free drawing
 const traceVoice = () => (trace && trace.zip ? 'trace' : 'traceFree');
 const $app = document.getElementById('app');
@@ -904,7 +926,7 @@ function render(entering = false) {
    in the tasks it is only turned down to silence, never paused, so it never has to start again by
    itself. It is paused only when switched off or when the app is in the background; then the next
    tap starts it again. */
-const MUSIC_VOLUME = 0.22;
+const MUSIC_VOLUME = 0.11;
 const MUSIC_FADE = 0.25; // s (how quickly it fades in or out)
 const music = new Audio('music/background.m4a');
 music.loop = true;
@@ -1230,9 +1252,10 @@ let lesson = null;
 // The steps of level i. Every level starts with the letter's page (with its words).
 function levelSteps(i) {
   const lv = LEVEL_DATA[i];
-  const steps = ['learn', 'trace', 'find'];
+  const steps = ['learn', ...(lv.explain === 'caps' ? ['explain'] : []), 'trace', 'find'];
   if (hasInitial(i)) steps.push('initial'); // which letter does the word start with
   steps.push('pair');
+  if (lv.explain === 'syllables') steps.push('explain'); // what syllables are, before reading them
   if (lv.items.length) steps.push('read');
   // the syllable quiz needs at least 2 different syllables/words learned (else there is nothing to choose between)
   if (itemsUpTo(i).length >= 2 && (lv.stars === 3 || lv.items.length)) steps.push('readquiz');
@@ -1375,6 +1398,7 @@ const STEP_ICONS = {
   find: '👂',                        // listen and find the letter
   initial: '👄',                     // a picture and its word: which letter does it start with
   pair: '🧩',                        // big and small letters that belong together
+  explain: '👀',                     // look and listen: why there are capital and small letters, what syllables are
   read: '📖',                        // new syllables and words: listen and read
   readquiz: '👂',                    // listen and find the syllable / word
   match: '🖼️',                       // picture and word
@@ -1413,6 +1437,7 @@ function renderLevel(i, entering) {
   else if (name === 'pair') renderPair();
   else if (name === 'match') renderMatch();
   else if (name === 'read') renderRead();
+  else if (name === 'explain') renderExplain();
   else if (name === 'readquiz') renderChoice(lesson.rq);
   else renderResult();
   if (entering) playStepStart();
@@ -1468,7 +1493,6 @@ function startStepSound() {
   const name = stepName();
   // the sound starts by itself (in "find the letter" the waves wait for the letter's sound, not the instruction)
   // (spoken instructions start their own waves: see speakInstruction)
-  if (name === 'readquiz') rippleSound();
   const letters = LEVEL_DATA[lesson.level].letters;
   if (name === 'learn') learnAloud(letters[lesson.pos]);
   // spoken instructions start by themselves: in ⭐ the full one (pairing: with the finger demo),
@@ -1481,8 +1505,11 @@ function startStepSound() {
     if (intro) setTimeout(() => { if (lesson && stepName() === name) playPairDemo(); }, 700);
   }
   if (name === 'read') readAllAloud(true);
-  if (name === 'readquiz') playQuestion(lesson.rq);
+  if (name === 'explain') explainAloud();
+  // choosing the syllable or word by its sound: the full instruction in the M levels, a short one later
+  if (name === 'readquiz') instructionThenQuestion(readquizLong() ? 'readquiz' : 'readquizShort', lesson.rq);
 }
+const readquizLong = () => !lesson.practice && LEVEL_DATA[lesson.level].letters.some(l => l.lower === 'm');
 
 /* Step 1: learn the new letter(s) */
 function renderLearn() {
@@ -1841,9 +1868,8 @@ async function sayTraceLetter(l, onHowTo = () => {}) {
   }
   releaseSound(token);
 }
-// the first levels of all (A ⭐ and M ⭐) explain how to write with the hand
-const traceHowTo = () => !lesson.practice && LEVEL_DATA[lesson.level].stars === 1
-  && ['a', 'm'].includes((LEVEL_DATA[lesson.level].letters[0] || {}).lower);
+// every ⭐ level explains how to write with the hand
+const traceHowTo = () => !lesson.practice && LEVEL_DATA[lesson.level].stars === 1;
 
 // Grey letter with a green dot where each stroke starts (no numbers).
 function drawGuide(ctx, layout) {
@@ -2787,11 +2813,18 @@ function nextQuestion(quiz) {
     quiz.lastWord = word;
   }
 
+  const cases = quiz.kind === 'letter' ? letterCases(options, !!twin) : null; // big or small, per choice
+  // "Cu ce literă începe": the letters are shown in the form of the word's first letter, big for a
+  // name (Ana), small otherwise (avion); each letter only once, never both its forms
+  if (word) {
+    const big = word[0] !== word[0].toLocaleLowerCase('ro');
+    options.forEach(o => { cases[o.lower] = big; });
+  }
   quiz.q = {
     target,
     word,
     options,
-    cases: quiz.kind === 'letter' ? letterCases(options, !!twin) : null, // big or small, per choice
+    cases,
     firstTry: true,
     wrong: [],
     done: false,
@@ -2937,7 +2970,7 @@ function refitTrace() {
   if (!lesson.practice && LEVEL_DATA[lesson.level].stars < 3 && !trace.introPending) playDemo();
 }
 let refitTimer = 0;
-const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); fitPairScreen(); fitOptionTexts(); }, 150); };
+const refitSoon = () => { clearTimeout(refitTimer); refitTimer = setTimeout(() => { refitTrace(); placeBubbleTip(); fitPairScreen(); fitOptionTexts(); fitExample(); }, 150); };
 
 /* The pairing games must fit on the screen without scrolling (the phone's own bars stay visible,
    so some phones have little height). When they do not fit, first the space above the sound
@@ -2991,7 +3024,9 @@ function recordLetter(l, right) {
 async function speakInstruction(name) {
   stopSound();
   const token = playToken;
-  rippleSound();
+  // the 🔊 button sends out waves; a picture ("Cu ce literă începe") stays still during the instruction
+  const btn = $app.querySelector('.listen-btn:not(.demo)');
+  if (btn && !btn.classList.contains('word-card')) rippleSound(btn);
   holdSound(token);
   await playAndWait(VOICE[name].key, VOICE[name].text, token);
   releaseSound(token);
@@ -2999,8 +3034,10 @@ async function speakInstruction(name) {
 }
 
 // At the start of a quiz: the spoken instruction first, then the first sound.
+// While the instruction is being said, the answers can't be pressed yet.
 async function instructionThenQuestion(name, quiz) {
-  const token = await speakInstruction(name);
+  quiz.instrBusy = true;
+  const token = await speakInstruction(name).finally(() => { quiz.instrBusy = false; });
   if (token !== playToken || !lesson || currentQuiz() !== quiz) return;
   holdSound(token);
   await pause(350);
@@ -3014,7 +3051,7 @@ const stillHere = (l, step) => lesson === l && l.step === step && currentPath() 
 function answer(i, button) {
   const quiz = currentQuiz();
   const q = quiz.q;
-  if (q.done) return;
+  if (q.done || quiz.instrBusy) return; // (not while the instruction is being said)
   stopSound();
   const here = lesson;
   const step = lesson.step;
@@ -3338,12 +3375,26 @@ function renderRead() {
     ${levelTopBar()}
     <div class="page">
       <div class="read-list">${tiles(level.syllables)}${tiles(level.words, true)}</div>
+      ${level.example.length ? `<button class="read-example" data-action="readExample" style="--cols:3">${level.example.map(w => `<span class="ex-w">${markLevelLetter(w, true)}</span>`).join('')}</button>` : ''}
       <div class="nav-row">
         <button class="listen-btn again-btn" data-action="readAgain" aria-label="${T.listen}">${icon('volume')}</button>
         <button class="nav-btn primary${nextLocked() ? ' wait" disabled' : '"'} data-action="nextStep" aria-label="${T.next}">${longArrow()}</button>
       </div>
     </div>`;
+  fitExample();
   watchNextLock();
+}
+
+// The example line: long words (marinar) make all its words smaller, so it stays inside its card
+function fitExample() {
+  const card = $app.querySelector('.read-example');
+  if (!card) return;
+  const words = [...card.querySelectorAll('.ex-w')];
+  words.forEach(w => { w.style.fontSize = ''; });
+  for (let k = 0; k < 12 && card.scrollWidth > card.clientWidth + 1; k++) {
+    const size = parseFloat(getComputedStyle(words[0]).fontSize) * 0.92;
+    words.forEach(w => { w.style.fontSize = `${size}px`; });
+  }
 }
 
 // Presents one syllable or word: each part's sound, then the whole – s… u… su, or Ma… nu… Manu.
@@ -3359,7 +3410,7 @@ async function presentItem(text, token) {
     light(k);
     const sound = partSound(parts[k]);
     if (sound) await playAndWait(sound.key, sound.text, token);
-    if (token === playToken) await pause(250);
+    if (token === playToken) await pause(400);
   }
   if (token === playToken) {
     light(-1);
@@ -3376,7 +3427,8 @@ async function presentItem(text, token) {
 // Switches every highlight off at once, so a new press starts the effect from the beginning.
 function clearPresentation() {
   $app.querySelectorAll('.read-btn').forEach(b => b.classList.remove('playing', 'whole'));
-  $app.querySelectorAll('.parts .p.on').forEach(p => p.classList.remove('on'));
+  $app.querySelectorAll('.parts .p.on, .read-example .ex-w.on').forEach(p => p.classList.remove('on'));
+  $app.querySelectorAll('.read-example.playing').forEach(b => b.classList.remove('playing'));
 }
 
 function presentOne(text) {
@@ -3410,11 +3462,122 @@ async function readAllAloud(withIntro = false) {
     if (token !== playToken || lesson !== here || stepName() !== 'read') break;
     await presentItem(text, token);
     if (token !== playToken) break;
-    await pause(600);
+    await pause(800);
   }
+  // then the example line, word by word, the word being said lit up
+  if (level.example.length && still()) await readExample(token);
   if (readAllToken === token) readAllToken = -1;
   releaseSound(token);
   unlockNext(here, key);
+}
+
+/* Explanation pages (explain in letters.js): pictures and words that light up while a voice explains.
+   'caps': why every letter has a capital and a small form (A ⭐, after the letter page)
+   'syllables': what syllables are: m + a = ma, ma + ma = mama (M ⭐, before the reading page) */
+const EXPLAIN = {
+  caps: () => ({
+    html: `<div class="ex-card" data-card="0"><span class="ex-big" data-p="A">A</span><span class="ex-big" data-p="a">a</span></div>
+      <div class="ex-card ex-pair" data-card="1">
+        <span class="ex-item" data-p="Ana"><span class="pic">👧</span><span class="ex-word"><span class="ex-l" data-p="Ana-A"><mark>A</mark></span>na</span></span>
+        <span class="ex-item" data-p="Adi"><span class="pic">👦</span><span class="ex-word"><span class="ex-l" data-p="Adi-A"><mark>A</mark></span>di</span></span>
+      </div>
+      <div class="ex-card ex-line" data-card="3">
+        <span class="ex-item" data-p="sentence"><span class="ex-word"><span class="ex-l" data-p="sentence-A"><mark>A</mark></span>na are mere.</span></span>
+      </div>
+      <div class="ex-card ex-pair" data-card="2">
+        <span class="ex-item" data-p="avion"><span class="pic">✈️</span><span class="ex-word"><span class="ex-l" data-p="avion-a"><mark>a</mark></span>vion</span></span>
+        <span class="ex-item" data-p="albina"><span class="pic">🐝</span><span class="ex-word"><span class="ex-l" data-p="albina-a"><mark>a</mark></span>lbină</span></span>
+      </div>`,
+    script: [
+      { card: 0, voice: 'caps1' },
+      { card: 0, lit: ['A'], voice: 'caps1big' },
+      { card: 0, lit: ['a'], voice: 'caps1small' },
+      { card: 1, voice: 'caps2' },
+      { card: 1, lit: ['Ana', 'Ana-A'], key: textKey('Ana'), text: 'Ana' },
+      { card: 1, lit: ['Adi', 'Adi-A'], voice: 'exAdi' },
+      { card: 3, voice: 'caps4' },
+      { card: 3, lit: ['sentence', 'sentence-A'], voice: 'exSentence' },
+      { card: 2, voice: 'caps3' },
+      { card: 2, lit: ['avion', 'avion-a'], voice: 'exAvion' },
+      { card: 2, lit: ['albina', 'albina-a'], voice: 'exAlbina' },
+    ],
+  }),
+  syllables: () => {
+    const m = BY_LOWER.get('m'), a = BY_LOWER.get('a');
+    const t = x => markLevelLetter(x, true);
+    return {
+      html: `<div class="ex-card" data-card="0"><span class="ex-sum"><span class="ex-l" data-p="m">${t('m')}</span><i>+</i><span class="ex-l" data-p="a">${t('a')}</span><i>=</i><span class="ex-l big" data-p="ma">${t('ma')}</span></span></div>
+        <div class="ex-card" data-card="1"><span class="ex-sum"><span class="ex-l" data-p="ma1">${t('ma')}</span><i>+</i><span class="ex-l" data-p="ma2">${t('ma')}</span><i>=</i><span class="ex-l big" data-p="mama">${t('mama')}</span></span></div>`,
+      script: [
+        { card: 0, voice: 'syl1' },
+        { card: 0, lit: ['m'], key: letterKey(m), text: m.say },
+        { card: 0, lit: ['a'], key: letterKey(a), text: a.say },
+        { card: 0, lit: ['ma'], key: textKey('ma'), text: 'ma' },
+        { card: 1, voice: 'syl2' },
+        { card: 1, lit: ['ma1'], key: textKey('ma'), text: 'ma' },
+        { card: 1, lit: ['ma2'], key: textKey('ma'), text: 'ma' },
+        { card: 1, lit: ['mama'], key: textKey('mama'), text: 'mama' },
+      ],
+    };
+  },
+};
+
+function renderExplain() {
+  const ex = EXPLAIN[LEVEL_DATA[lesson.level].explain]();
+  $app.innerHTML = `
+    ${levelTopBar()}
+    <div class="page">
+      <div class="explain">${ex.html}</div>
+      <div class="nav-row">
+        <button class="listen-btn again-btn" data-action="explainAgain" aria-label="${T.listen}">${icon('volume')}</button>
+        <button class="nav-btn primary${nextLocked() ? ' wait" disabled' : '"'} data-action="nextStep" aria-label="${T.next}">${longArrow()}</button>
+      </div>
+    </div>`;
+  watchNextLock();
+}
+
+// Plays the explanation: each sentence or sound with its card and its letters lit up
+async function explainAloud() {
+  stopSound();
+  const token = playToken, here = lesson, key = heardKey();
+  const ex = EXPLAIN[LEVEL_DATA[lesson.level].explain]();
+  const still = () => token === playToken && lesson === here && stepName() === 'explain';
+  const show = (card, lit) => {
+    $app.querySelectorAll('.explain [data-p]').forEach(el => el.classList.toggle('on', (lit || []).includes(el.dataset.p)));
+  };
+  holdSound(token);
+  rippleSound($app.querySelector('.again-btn'));
+  await pause(300);
+  for (const s of ex.script) {
+    if (!still()) break;
+    show(s.card, s.lit);
+    const v = s.voice ? VOICE[s.voice] : s;
+    await playAndWait(v.key, v.text, token);
+    if (still()) await pause(s.voice ? 500 : 300);
+  }
+  if (token === playToken) show(-1, []);
+  releaseSound(token);
+  unlockNext(here, key);
+}
+
+// The reading page's example line: first "Uită-te la acest exemplu de citire." with the whole card
+// lit up (blue border), then its words one after the other, each lit up while it is said
+async function readExample(token) {
+  const words = LEVEL_DATA[lesson.level].example;
+  const card = $app.querySelector('.read-example');
+  const spans = card ? [...card.querySelectorAll('.ex-w')] : [];
+  const light = k => spans.forEach((s, j) => s.classList.toggle('on', j === k));
+  if (card) card.classList.add('playing');
+  await playAndWait(VOICE.readExample.key, VOICE.readExample.text, token);
+  if (card) card.classList.remove('playing');
+  if (token !== playToken) return;
+  await pause(400);
+  for (let k = 0; k < words.length && token === playToken; k++) {
+    light(k);
+    await playAndWait(textKey(words[k]), words[k], token);
+    if (token === playToken) await pause(750); // (time to look at the next word)
+  }
+  if (token === playToken) light(-1);
 }
 
 // A word picture: an emoji, or an image file (e.g. 'pictures/mai.svg').
@@ -4097,6 +4260,7 @@ function renderOverview() {
     if (steps.includes('initial')) total += add(T.ovInitial, initialLength(i), T.ovInitialNote(initialFresh(i), own.join(' '), initialChoices(i).join(', ')));
     total += add(T.ovPair, 1, T.ovPairs(pairCount(i)) + (lv.stars === 3 ? ` · ${T.ovAnyLetters}` : ''));
     // a learning page, not an exercise: shown, but not counted
+    if (steps.includes('explain')) rows.push(`<tr><td>${T.ovExplain[lv.explain]}<small>${T.ovLearnPage0}</small></td><td class="num">–</td></tr>`);
     if (steps.includes('read')) rows.push(`<tr><td>${T.ovRead}<small>${T.ovLearnPage(lv.items.length)}</small></td><td class="num">–</td></tr>`);
     if (steps.includes('readquiz')) {
       const rq = readQuizSize(i);
@@ -4269,7 +4433,7 @@ async function toggleRecording(key) {
     saving = null;
     if (currentPath() === '/inregistrare') renderRecorder();
   };
-  const seconds = key.startsWith('V_') ? 8 : MAX_REC_SECONDS; // instructions are longer
+  const seconds = key.startsWith('V_') ? 14 : MAX_REC_SECONDS; // instructions and explanations are longer
   recorder = { key, mr, timer: setTimeout(stopRecording, seconds * 1000) };
   mr.start();
   renderRecorder();
@@ -4404,9 +4568,17 @@ const actions = {
   pairDemo: () => playPairDemo(),
   matchVoice: () => { speakInstruction('match'); const t = playToken; setTimeout(() => { if (t === playToken && lesson && stepName() === 'match') playPairDemo(); }, 700); },
   readItem: value => presentOne(value), // s… u… su
+  readExample() { // the example line again: its sentence, then its words
+    stopSound();
+    clearPresentation();
+    const token = playToken;
+    holdSound(token);
+    readExample(token).finally(() => releaseSound(token));
+  },
   wordItem: value => sayOneWord(value),
   readAll: () => readAllAloud(),
   readAgain: () => readAllAloud(true), // the whole reading page again, with its introduction
+  explainAgain: () => explainAloud(),
   nextStep: () => nextStep(),
   retry() {
     if (lesson.practice) { // a new practice round, with new questions
@@ -4487,8 +4659,8 @@ function silence() {
 }
 
 // Buttons that only play a sound: they can't be pressed again while a sound is playing.
-const SOUND_ACTIONS = new Set(['listen', 'pairVoice', 'matchVoice', 'readAll', 'readItem',
-  'playLetter', 'playExample', 'playShown', 'playLearnWord', 'wordItem', 'learnAgain', 'readAgain']);
+const SOUND_ACTIONS = new Set(['listen', 'pairVoice', 'matchVoice', 'readAll', 'readItem', 'readExample',
+  'playLetter', 'playExample', 'playShown', 'playLearnWord', 'wordItem', 'learnAgain', 'readAgain', 'explainAgain']);
 
 // On the letter page: a tap on another word (or the letter) while one is being said stops it and
 // says the new one after a short pause; a tap on the same one only stops it.
@@ -4510,7 +4682,7 @@ $app.addEventListener('click', e => {
     if (INTRO_LOCKED.has(el.dataset.action) && introToken === playToken && soundPlaying()) return;
     // reading page: while everything is read out loud, tapping a syllable or word does nothing
     // (only the 🔊 circle can stop it)
-    if (el.dataset.action === 'readItem' && readAllToken === playToken) return;
+    if ((el.dataset.action === 'readItem' || el.dataset.action === 'readExample') && readAllToken === playToken) return;
     if (soundPlaying()) {
       const other = soundTap && soundTap.token === playToken && soundTap.el !== el
         && SWITCH_ACTIONS.has(el.dataset.action) && SWITCH_ACTIONS.has(soundTap.el.dataset.action);
