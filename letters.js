@@ -68,8 +68,8 @@ const LETTERS = [
 //   syllables : NEW syllables to read and hear (only letters learned so far)
 //   words     : NEW short words to read and hear (only letters learned so far)
 //   explain   : (optional) an explanation page in the level: 'caps' (why there are capital and
-//               small letters; after the letter page) or 'syllables' (what syllables are; before
-//               the reading page)
+//               small letters; after the letter page), 'syllables' (what syllables are; before
+//               the reading page) or 'ai' (the short i in ai; before the reading page)
 //   example   : (optional) a line of words to read, shown under the cards on the reading page;
 //               they are read out one after the other and the word being said lights up,
 //               e.g. 'ma mama am am ma ma'
@@ -77,7 +77,7 @@ const LETTERS = [
 // Leave syllables / words empty ([]) when there are none.
 
 const LEVELS = [
-  // letter order: a, m, i, n, d, e, r, u
+  // letter order: a, m, i, n, d, e, r, u, c, o, l
   { letters: 'a', stars: 1, find: 6, syllables: [],                words: [], explain: 'caps' },  // one letter alone: nothing to combine yet
 
   { letters: 'm', stars: 1, find: 6, quiz: 2, trace: 'a', syllables: ['ma'],   words: ['mama'], explain: 'syllables',
@@ -86,8 +86,8 @@ const LEVELS = [
     example: 'ma mama am am ma ma' },
 
   { letters: 'i', stars: 1, syllables: ['mi'],                     words: [], example: 'mi ma mi mama am mi' },
-  { letters: 'i', stars: 2, syllables: ['ia'],                     words: [], example: 'ia mi ia ma ia mama' },
-  { letters: 'i', stars: 3, syllables: ['ai'],                     words: ['Mai'], example: 'ai Mai ai ia Mai ai' },
+  { letters: 'i', stars: 2, syllables: ['ai'],                     words: [], explain: 'ai', example: 'ai mi ai ma ai mama' },  // ai: i read short (explanation page)
+  { letters: 'i', stars: 3, syllables: [],                         words: ['Mai'], example: 'Mai ai Mai mama Mai ai' },
 
   { letters: 'n', stars: 1, syllables: ['ni'],                     words: ['an'], example: 'an ni an mama ni an' },  // an = year (with a picture)
   { letters: 'n', stars: 2, syllables: [],                         words: ['Ana', 'ani'], example: 'Ana ani Ana an ani Ana' },
@@ -108,6 +108,19 @@ const LEVELS = [
   { letters: 'u', stars: 1, syllables: ['nu'],                     words: ['unu'], example: 'nu unu nu ma unu nu' },
   { letters: 'u', stars: 2, syllables: [],                         words: ['aur', 'nume'], example: 'aur nume aur mama nume aur' },
   { letters: 'u', stars: 3, syllables: [],                         words: ['numai', 'Manu'], example: 'Manu numai Manu are numai Manu' },
+
+  // c: only before a, o, u or at the end here: before e and i, c sounds different (ce, ci), not taught yet
+  { letters: 'c', stars: 1, syllables: ['cu'],                     words: ['cum'], example: 'cu cum cu mama cum cu' },
+  { letters: 'c', stars: 2, syllables: [],                         words: ['mic', 'acum'], example: 'mic acum mic cum acum mic' },
+  { letters: 'c', stars: 3, syllables: [],                         words: ['nimic', 'Nicu'], example: 'Nicu nimic Nicu are nimic Nicu' },
+
+  { letters: 'o', stars: 1, syllables: ['no'],                     words: ['om'], example: 'no om no mama om no' },
+  { letters: 'o', stars: 2, syllables: [],                         words: ['nor', 'roc'], example: 'nor roc nor om roc nor' },
+  { letters: 'o', stars: 3, syllables: [],                         words: ['domn', 'noroc'], example: 'domn noroc domn are noroc domn' },
+
+  { letters: 'l', stars: 1, syllables: ['la', 'le'],               words: [], example: 'la le la mama le la' },
+  { letters: 'l', stars: 2, syllables: [],                         words: ['lac', 'lalele'], example: 'lac lalele lac la lalele lac' },
+  { letters: 'l', stars: 3, syllables: [],                         words: ['lume', 'lemn'], example: 'lume lemn lume are lemn lume' },
 ];
 
 // Letters that look alike (small letters). In "find the letter by sound", when one of them is
@@ -121,7 +134,7 @@ const SIMILAR_LETTERS = [
 // one word of each group is used at a time, so the pictures can't be mixed up.
 const SIMILAR_PICTURES = [
   ['Maria', 'Ema', 'Ana', 'ea', 'mama', 'Nadia'],   // women and girls
-  ['Manu', 'mine'],                                 // a boy, a man
+  ['Manu', 'mine', 'Nicu', 'om'],                    // boys and men
 ];
 
 // Syllables and words that look too much alike: never in the same exercise (once one of a group
@@ -174,6 +187,10 @@ const WORD_PICTURES = {
   aur:  'pictures/aur.svg',   // gold: three shining gold bars (drawn for Bibcit; not coins, which "mii" has)
   // "nume" has no picture on purpose.
   Manu: '👦',                 // a boy's name
+  // C, O, L: pictures still to be added (by the user)
+  Nicu: '👦',                 // a boy's name
+  nor:  'pictures/nor.svg',   // a cloud (drawn for Bibcit)
+  lalele: '🌷',              // tulips
 };
 
 // ---------------------------------------------------------------------
@@ -191,4 +208,5 @@ const INITIAL_WORDS = {
   elicopter: '🚁',
   rață: '🦆', rochie: '👗', rachetă: '🚀', robot: '🤖',
   umbrelă: '☂️', ușă: '🚪', ureche: '👂', unicorn: '🦄',
+  castel: '🏰', cort: '⛺',
 };

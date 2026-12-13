@@ -90,7 +90,7 @@ const T = {
   ovLearnPage: n => `pagină de învățare (${n} ${n === 1 ? 'nouă' : 'noi'}), nu se punctează`,
   ovPairs: n => `${n} perechi, o singură sarcină`,
   ovRead: 'Ascultă silabe și cuvinte noi',
-  ovExplain: { caps: 'De ce litere mari și mici', syllables: 'Ce sunt silabele' },
+  ovExplain: { caps: 'De ce litere mari și mici', syllables: 'Ce sunt silabele', ai: 'Citim ai (i scurt)' },
   ovLearnPage0: 'pagină de explicație, nu se punctează',
   ovQuiz: 'Găsește silaba / cuvântul',
   ovChoices: n => `${n} variante`,
@@ -600,6 +600,8 @@ const VOICE = {
   exAlbina: { key: 'V_exAlbina', text: 'albină' },
   syl1: { key: 'V_syl1', text: 'Literele se unesc și formează silabe.' },
   syl2: { key: 'V_syl2', text: 'Din silabe se formează cuvinte.' },
+  ai1: { key: 'V_ai1', text: 'Când i vine după a, îl citim scurt, lipit de a.' },
+  ai2: { key: 'V_ai2', text: 'Nu citim a, i, ci împreună:' }, // then "ai" 
   readExample: { key: 'V_readExample', text: 'Uită-te la acest exemplu de citire.' }, // before the example line
   reading: { key: 'V_reading', text: 'Acum citim silabe și cuvinte noi cu litera' }, // then the letter's sound, at the start of the reading step
   sunt: { key: 'V_sunt', text: 'sunt' }, // after "Cuvinte care încep cu litera" and the letter: "…, sunt"
@@ -760,7 +762,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 276;
+const APP_VERSION = 278;
 // the drawing instruction that fits what is on the screen: the hand to pull, or free drawing
 const traceVoice = () => (trace && trace.zip ? 'trace' : 'traceFree');
 const $app = document.getElementById('app');
@@ -1255,7 +1257,7 @@ function levelSteps(i) {
   const steps = ['learn', ...(lv.explain === 'caps' ? ['explain'] : []), 'trace', 'find'];
   if (hasInitial(i)) steps.push('initial'); // which letter does the word start with
   steps.push('pair');
-  if (lv.explain === 'syllables') steps.push('explain'); // what syllables are, before reading them
+  if (lv.explain && lv.explain !== 'caps') steps.push('explain'); // what syllables are / the short i in ai, before reading them
   if (lv.items.length) steps.push('read');
   // the syllable quiz needs at least 2 different syllables/words learned (else there is nothing to choose between)
   if (itemsUpTo(i).length >= 2 && (lv.stars === 3 || lv.items.length)) steps.push('readquiz');
@@ -1695,6 +1697,15 @@ const STROKES = {
   R: { w: 54, strokes: [line(0, 0, 0, 100), join(line(0, 0, 22, 0), arc(22, 26, 26, 26, 270, 450), line(22, 52, 0, 52)), line(20, 52, 54, 100)] },
   // r: 1 the stem down, 2 from the stem up and over to the right
   r: { w: 32, strokes: [line(0, 40, 0, 100), arc(18, 68, 18, 26, 180, 320)] },
+  // C c: from the top right, up and round to the left, down and round to the bottom right
+  C: { w: 60, strokes: [arc(30, 50, 30, 50, 320, 40)] },
+  c: { w: 40, strokes: [arc(20, 70, 20, 30, 320, 40)] },
+  // O o: from the top, round to the left and all the way back to the top
+  O: { w: 60, strokes: [arc(30, 50, 30, 50, 270, -90)] },
+  o: { w: 40, strokes: [arc(20, 70, 20, 30, 270, -90)] },
+  // L: down, then right along the line; l: one straight line down
+  L: { w: 44, strokes: [[[0, 0], [0, 100], [44, 100]]] },
+  l: { w: 20, strokes: [line(10, 0, 10, 100)] },
 };
 
 // The rules of a good tracing:
@@ -3475,6 +3486,21 @@ async function readAllAloud(withIntro = false) {
    'caps': why every letter has a capital and a small form (A ⭐, after the letter page)
    'syllables': what syllables are: m + a = ma, ma + ma = mama (M ⭐, before the reading page) */
 const EXPLAIN = {
+  // the short i: a + i is read together, ai (not a… i)
+  ai: () => {
+    const a = BY_LOWER.get('a'), i = BY_LOWER.get('i');
+    const t = x => markLevelLetter(x, true);
+    return {
+      html: `<div class="ex-card" data-card="0"><span class="ex-sum"><span class="ex-l" data-p="a">${t('a')}</span><i>+</i><span class="ex-l" data-p="i">${t('i')}</span><i>=</i><span class="ex-l big" data-p="ai">${t('ai')}</span></span></div>`,
+      script: [
+        { card: 0, voice: 'ai1' },
+        { card: 0, lit: ['a'], key: letterKey(a), text: a.say },
+        { card: 0, lit: ['i'], key: letterKey(i), text: i.say },
+        { card: 0, voice: 'ai2' },
+        { card: 0, lit: ['ai'], key: textKey('ai'), text: 'ai' },
+      ],
+    };
+  },
   caps: () => ({
     html: `<div class="ex-card" data-card="0"><span class="ex-big" data-p="A">A</span><span class="ex-big" data-p="a">a</span></div>
       <div class="ex-card ex-pair" data-card="1">
