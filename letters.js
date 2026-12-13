@@ -187,10 +187,12 @@ const WORD_PICTURES = {
   aur:  'pictures/aur.svg',   // gold: three shining gold bars (drawn for Bibcit; not coins, which "mii" has)
   // "nume" has no picture on purpose.
   Manu: '👦',                 // a boy's name
-  // C, O, L: pictures still to be added (by the user)
   Nicu: '👦',                 // a boy's name
   nor:  'pictures/nor.svg',   // a cloud (drawn for Bibcit)
   lalele: '🌷',              // tulips
+  om:   'pictures/om.svg',    // a person: a man standing, smiling (drawn for Bibcit)
+  lume: 'pictures/lume.svg',  // the world: the Earth (drawn for Bibcit)
+  lemn: 'pictures/lemn.svg',  // wood: a pile of three logs (drawn for Bibcit)
 };
 
 // ---------------------------------------------------------------------

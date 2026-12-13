@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- "lume" (the world): the Earth, a blue globe with green land. Drawn for Bibcit. -->
+  <defs>
+    <radialGradient id="sea" cx=".38" cy=".34" r=".75">
+      <stop offset="0" stop-color="#7CC4FF"/>
+      <stop offset="1" stop-color="#1F6FD1"/>
+    </radialGradient>
+    <clipPath id="ball"><circle cx="100" cy="100" r="82"/></clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="82" fill="url(#sea)"/>
+  <g clip-path="url(#ball)" fill="#4CB050" stroke="#2E7D32" stroke-width="2.5" stroke-linejoin="round">
+    <!-- the Americas -->
+    <path d="M38 40 C55 30 78 34 80 50 C82 62 66 66 64 78 C62 90 74 96 72 108 C70 122 84 132 80 150 C77 164 66 176 58 182 C52 168 56 152 48 140 C40 128 30 118 28 100 C26 80 24 52 38 40 Z"/>
+    <!-- Europe and Africa -->
+    <path d="M112 36 C126 28 146 34 150 46 C154 56 142 62 132 62 C140 70 160 72 168 84 C176 98 170 118 160 132 C150 148 140 160 130 166 C124 152 128 138 120 126 C112 116 104 106 106 92 C108 80 120 76 116 66 C112 58 102 48 112 36 Z"/>
+    <!-- an island -->
+    <path d="M150 150 C160 146 172 150 170 160 C166 168 154 168 150 162 C146 158 146 152 150 150 Z"/>
+  </g>
+  <circle cx="100" cy="100" r="82" fill="none" stroke="#164E9A" stroke-width="3"/>
+  <!-- shine -->
+  <path d="M52 62 C60 46 74 36 90 32" fill="none" stroke="#FFFFFF" stroke-opacity=".6" stroke-width="7" stroke-linecap="round"/>
+</svg>

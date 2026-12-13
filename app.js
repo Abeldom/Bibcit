@@ -762,7 +762,7 @@ function notPassedSounds(face) {
    button behaves the same way. */
 // Version shown at the bottom of Setări: raise it together with CACHE in sw.js on each publish,
 // so you can see on the phone which version is running.
-const APP_VERSION = 278;
+const APP_VERSION = 279;
 // the drawing instruction that fits what is on the screen: the hand to pull, or free drawing
 const traceVoice = () => (trace && trace.zip ? 'trace' : 'traceFree');
 const $app = document.getElementById('app');
